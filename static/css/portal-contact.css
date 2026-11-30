@@ -1,0 +1,206 @@
+/* 门户悬浮客服：右侧固定竖排按钮，悬浮/点击展开面板。
+   只用 CSS 画出截图里那种白底圆角卡片，不引外部图标库。 */
+
+.portal-contact {
+    position: fixed;
+    right: 0;
+    top: 50%;
+    z-index: 900;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transform: translateY(-50%);
+    /* 容器本身不吃事件，避免挡住页面右侧内容 */
+    pointer-events: none;
+}
+
+.portal-contact > * { pointer-events: auto; }
+
+/* ===== 按钮列 ===== */
+.portal-contact-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.portal-contact-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 74px;
+    padding: 13px 4px 11px;
+    color: #3d4a5c;
+    background: #ffffff;
+    border: none;
+    border-radius: 12px 0 0 12px;
+    box-shadow: -2px 2px 14px rgba(30, 70, 130, .13);
+    font-size: 12px;
+    font-family: inherit;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: color .16s, background .16s, transform .16s;
+}
+
+.portal-contact-btn svg {
+    width: 26px;
+    height: 26px;
+    transition: color .16s;
+}
+
+.portal-contact-btn:hover,
+.portal-contact-btn.is-active {
+    color: #ffffff;
+    background: linear-gradient(160deg, #4b93fd, #2f74f0);
+    transform: translateX(-3px);
+}
+
+/* 微信按钮用橙色区分，和截图一致 */
+.portal-contact-btn[data-contact-btn="wechat"]:hover,
+.portal-contact-btn[data-contact-btn="wechat"].is-active {
+    background: linear-gradient(160deg, #ffa53d, #ff8a1f);
+}
+
+/* ===== 展开面板 ===== */
+.portal-contact-panel {
+    display: flex;
+    align-items: flex-end;
+    gap: 0;
+}
+
+.portal-contact-panel[hidden] { display: none; }
+
+.portal-contact-card {
+    background: #ffffff;
+    border-radius: 14px;
+    box-shadow: 0 10px 34px rgba(30, 70, 130, .18);
+}
+
+.portal-contact-card[hidden] { display: none; }
+
+/* 电话卡片 */
+[data-panel="phone"] {
+    width: 200px;
+    padding: 20px 20px 18px;
+}
+
+.portal-contact-name {
+    margin: 0 0 4px;
+    color: #5b6b84;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.portal-contact-location {
+    margin: 8px 0 0;
+    color: #8a94a6;
+    font-size: 12px;
+}
+
+.portal-contact-phone {
+    margin: 0 0 12px;
+    padding-bottom: 12px;
+    color: #ff7a18;
+    border-bottom: 1px dashed #e2e8f1;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: .3px;
+    white-space: nowrap;
+}
+
+.portal-contact-notes {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.portal-contact-notes li {
+    color: #5b6b84;
+    font-size: 13px;
+    line-height: 1.9;
+}
+
+/* 微信二维码卡片 */
+.portal-contact-qr {
+    width: 214px;
+    padding: 14px;
+    text-align: center;
+}
+
+.portal-contact-qr img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 8px;
+}
+
+.portal-contact-qr .qr-title {
+    margin: 12px 0 2px;
+    color: #5b6b84;
+    font-size: 13px;
+}
+
+.portal-contact-qr .qr-sub {
+    margin: 0;
+    color: #ff7a18;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+/* 二维码还没配时的占位 */
+.qr-placeholder {
+    display: grid;
+    place-items: center;
+    height: 186px;
+    color: #9aa8bd;
+    background: repeating-linear-gradient(45deg, #f4f7fb, #f4f7fb 8px, #eef3f9 8px, #eef3f9 16px);
+    border: 1px dashed #d6e0ec;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+/* ===== 窄屏：按钮缩小，面板别撑出屏幕 ===== */
+@media (max-width: 900px) {
+    .portal-contact { gap: 8px; }
+
+    .portal-contact-btn {
+        width: 58px;
+        padding: 10px 3px 9px;
+        font-size: 11px;
+    }
+
+    .portal-contact-btn svg { width: 22px; height: 22px; }
+
+    .portal-contact-qr { width: 168px; padding: 10px; }
+    .qr-placeholder { height: 148px; }
+
+    [data-panel="phone"] { width: 172px; padding: 16px; }
+    .portal-contact-phone { font-size: 17px; }
+    .portal-contact-notes li { font-size: 12px; line-height: 1.8; }
+}
+
+/* 小屏上悬浮客服容易挡内容，只保留按钮、面板改到卡片下方 */
+@media (max-width: 620px) {
+    .portal-contact {
+        top: auto;
+        bottom: 16px;
+        right: 12px;
+        transform: none;
+        flex-direction: column-reverse;
+        align-items: flex-end;
+    }
+
+    .portal-contact-panel { flex-direction: column; align-items: flex-end; }
+
+    .portal-contact-btn {
+        flex-direction: row;
+        width: auto;
+        padding: 9px 14px;
+        border-radius: 22px;
+        gap: 7px;
+    }
+
+    .portal-contact-btn:hover,
+    .portal-contact-btn.is-active { transform: none; }
+}

@@ -1,3 +1,13 @@
+// 门户（特殊用户）与内部共用这一份脚本，靠 body 上的 data-* 区分。
+// 门户不加载 sales-inquiry.js，询价/反馈元素在模板里也不会渲染，
+// 所以下面所有取元素的地方都要能容忍 null。
+const salesView = {
+    mode: document.body.dataset.viewMode || 'internal',
+    apiBase: document.body.dataset.apiBase || '/api/sales',
+    logoutApi: document.body.dataset.logoutApi || '',
+};
+salesView.isPortal = salesView.mode === 'portal';
+
 const salesState = {
     keyword: '',
     sort: 'default',
@@ -13,7 +23,6 @@ const salesEls = {
     input: document.getElementById('salesSearchInput'),
     totalTop: document.getElementById('salesTotalTop'),
     resultTitle: document.getElementById('salesResultTitle'),
-    resultDescription: document.getElementById('salesResultDescription'),
     resultRange: document.getElementById('salesResultRange'),
     loading: document.getElementById('salesLoading'),
     empty: document.getElementById('salesEmpty'),
@@ -139,10 +148,15 @@ async function salesRequest(url, options = {}) {
         },
     });
     if (!response.ok) {
+        // 门户会话过期：接口会带 portal_login，直接回登录页，别让用户对着报错发呆
         let message = '请求失败，请稍后重试';
         try {
             const error = await response.json();
             message = error.detail || message;
+            if (error.portal_login && salesView.isPortal) {
+                location.href = '/portal/login';
+                return new Promise(() => {});
+            }
         } catch (_) {}
         throw new Error(message);
     }
@@ -172,7 +186,7 @@ async function loadSalesProducts() {
         page_size: String(salesState.pageSize),
     });
     try {
-        const data = await salesRequest(`/api/sales/products?${params}`);
+        const data = await salesRequest(`${salesView.apiBase}/products?${params}`);
         salesState.items = data.items || [];
         salesState.total = Number(data.total || 0);
         salesState.page = Number(data.page || 1);
@@ -201,9 +215,6 @@ function renderSalesProducts() {
     const resultName = salesResultName();
     salesEls.totalTop.textContent = salesState.total.toLocaleString('zh-CN');
     salesEls.resultTitle.textContent = resultName;
-    salesEls.resultDescription.textContent = salesState.keyword
-        ? `正在查询与“${salesState.keyword}”相关的配件库和历史询价记录`
-        : '同时查询配件库和历史询价记录中的销售参考价格';
     const start = salesState.total ? (salesState.page - 1) * salesState.pageSize + 1 : 0;
     const end = Math.min(salesState.page * salesState.pageSize, salesState.total);
     salesEls.resultRange.textContent = `显示 ${start}-${end} / 共 ${salesState.total.toLocaleString('zh-CN')} 条`;
@@ -269,7 +280,7 @@ function renderSalesCard(item, index) {
                      loading="lazy" onerror="this.src='/static/img/site-logo.png';this.onerror=null">
             </div>
             <div class="goods-body">
-                ${item.modification_completed ? '<span class="sales-completed-badge">已完成</span>' : ''}
+                ${salesView.isPortal ? '' : (item.modification_completed ? '<span class="sales-completed-badge">已完成</span>' : '')}
                 ${priceHtml}
                 <div class="goods-name" title="${escapeSalesHtml(item.product_name)}">${escapeSalesHtml(salesText(item.product_name))}${badges}</div>
                 <div class="goods-meta">
@@ -321,7 +332,7 @@ function renderSalesListRow(item, index) {
         <td>${priceHtml}${formatExpiryDeadline(item.expire_date, item.quote_updated_at)}</td>
         <td><div class="sales-list-extra">${renderPartsInvoiceInfo(item)}</div></td>
         <td>${escapeSalesHtml(formatSalesDate(item.quote_updated_at))}</td>
-        <td>${item.modification_completed ? '<span class="sales-completed-badge">已完成</span>' : ''}</td>
+        ${salesView.isPortal ? '' : `<td>${item.modification_completed ? '<span class="sales-completed-badge">已完成</span>' : ''}</td>`}
         <td><button class="sales-detail-button" type="button" data-sales-detail-index="${index}">详情</button></td>
     </tr>`;
 }
@@ -362,6 +373,15 @@ function quotationTypeText(value) {
     if (type === '1') return '含税报价';
     return type;
 }
+
+// 门户不展示的字段：成本侧（采购运费/开票单位/税率）与内部运营信息（更新人/更新时间）。
+// 真正的防线在服务端 portal_policy 白名单，这里只是不让界面出现空白行。
+const PORTAL_HIDDEN_DETAIL_LABELS = new Set([
+    '采购运费',
+    '开票类型及单位',
+    '税率',
+    '更新人',
+]);
 
 function renderSalesDetailInfo(item, source, sourceLabel, quote = null) {
     const fields = source === 'parts'
@@ -412,9 +432,11 @@ function renderSalesDetailInfo(item, source, sourceLabel, quote = null) {
         ];
     // 配件库详情使用固定字段模板，空值也保留对应位置，避免有无标准规格时布局不一致。
     // 询价记录沿用原有行为，只展示实际存在的业务字段。
-    const visibleFields = source === 'parts'
+    const visibleFields = (source === 'parts'
         ? fields
-        : fields.filter(([, value]) => detailValue(value));
+        : fields.filter(([, value]) => detailValue(value)))
+        // 门户模式再过滤掉成本侧和内部信息字段，避免留一堆「—」的空行
+        .filter(([label]) => !(salesView.isPortal && PORTAL_HIDDEN_DETAIL_LABELS.has(label)));
     if (salesEls.detailInfoTitle) {
         salesEls.detailInfoTitle.textContent = source === 'parts' ? '配件信息' : '询价信息';
     }
@@ -487,6 +509,8 @@ function setSalesChatContent(countText, rowsHtml) {
 }
 
 async function loadSalesCommunications(orderGoodsId) {
+    // 沟通记录属于 OA 询价数据，门户没有这个入口
+    if (salesView.isPortal) return;
     activeSalesDetailOrderGoodsId = orderGoodsId;
     setSalesChatContent('加载中', '<tr><td colspan="6" class="sales-detail-empty">正在加载沟通记录...</td></tr>');
     try {
@@ -849,7 +873,7 @@ async function loadSalesPartVariantQuotes(partId, item) {
     salesEls.detailPartsPrices.hidden = false;
     salesEls.detailPartsPriceContent.innerHTML = '<div class="sales-detail-price-loading">正在加载价格信息...</div>';
     try {
-        const data = await salesRequest(`/api/sales/parts/${encodeURIComponent(partId)}/variant-quotes`);
+        const data = await salesRequest(`${salesView.apiBase}/parts/${encodeURIComponent(partId)}/variant-quotes`);
         if (activeSalesDetailPartId !== partId) return;
         const items = data.items || [];
         activeSalesVariantQuotes = items;
@@ -1023,11 +1047,16 @@ function openSalesFeedback() {
 }
 
 function closeSalesFeedback() {
+    // 门户不渲染反馈弹窗，元素是 null。这里不能直接读 classList，
+    // 否则 closeSalesProductDetail 第一行就抛错，× 和 ESC 一起失灵。
+    if (!salesEls.feedbackOverlay) return;
     if (!salesEls.feedbackOverlay.classList.contains('show')) return;
     salesEls.feedbackOverlay.classList.remove('show');
     salesEls.feedbackOverlay.setAttribute('aria-hidden', 'true');
-    salesEls.feedbackSubmit.disabled = false;
-    salesEls.feedbackSubmit.querySelector('span').textContent = '提交反馈';
+    if (salesEls.feedbackSubmit) {
+        salesEls.feedbackSubmit.disabled = false;
+        salesEls.feedbackSubmit.querySelector('span').textContent = '提交反馈';
+    }
     if (!salesEls.detailOverlay.classList.contains('show')) {
         document.body.style.overflow = '';
     }
@@ -1247,31 +1276,44 @@ function bindSalesEvents() {
     });
     salesEls.gridButton.addEventListener('click', () => setSalesView('grid'));
     salesEls.listButton.addEventListener('click', () => setSalesView('list'));
-    document.getElementById('salesFeedbackOpenButton').addEventListener('click', openSalesFeedback);
-    document.getElementById('salesFeedbackCloseButton').addEventListener('click', closeSalesFeedback);
-    salesEls.feedbackDescription.addEventListener('input', () => {
+    // 门户不渲染反馈弹窗与询价入口，这里全部用可选链，缺元素不抛错
+    document.getElementById('salesFeedbackOpenButton')?.addEventListener('click', openSalesFeedback);
+    document.getElementById('salesFeedbackCloseButton')?.addEventListener('click', closeSalesFeedback);
+    salesEls.feedbackDescription?.addEventListener('input', () => {
         salesEls.feedbackDescriptionCount.textContent = String(salesEls.feedbackDescription.value.length);
         if (salesEls.feedbackDescription.value.trim()) {
             salesEls.feedbackDescriptionError.textContent = '';
             salesEls.feedbackDescription.classList.remove('invalid');
         }
     });
-    salesEls.feedbackForm.querySelectorAll('input[name="salesFeedbackProblem"]').forEach(input => {
+    salesEls.feedbackForm?.querySelectorAll('input[name="salesFeedbackProblem"]').forEach(input => {
         input.addEventListener('change', () => {
             if (salesEls.feedbackForm.querySelector('input[name="salesFeedbackProblem"]:checked')) {
                 salesEls.feedbackTypeError.textContent = '';
             }
         });
     });
-    salesEls.feedbackForm.addEventListener('submit', submitSalesFeedback);
+    salesEls.feedbackForm?.addEventListener('submit', submitSalesFeedback);
     // 缺规格时走询价单：来源采购，规格组合当型号传过去，配件库图片一起带
     document.getElementById('salesDetailSpecCreate')?.addEventListener('click', () => {
         if (!activeSalesDetailItem) return;
+        // 门户不加载 sales-inquiry.js，没有 openInquiry
+        if (typeof openInquiry !== 'function') return;
         openInquiry(activeSalesDetailItem, {
             specText: selectedSpecValues().join('/'),
             goodsSource: '采购',
             missSpec: true,
         });
+    });
+    // 门户退出登录：顶栏名称右边的「退出」按钮
+    document.getElementById('portalLogoutButton')?.addEventListener('click', async () => {
+        if (!salesView.logoutApi) return;
+        try {
+            const data = await salesRequest(salesView.logoutApi, { method: 'POST' });
+            location.href = data.redirect || '/portal/login';
+        } catch (_) {
+            location.href = '/portal/login';
+        }
     });
     // 询价流程的弹窗叠在详情页上层，ESC 一次只关最上面那层，不能连详情页一起关
     const inquiryOverlaySelector = [
@@ -1281,7 +1323,7 @@ function bindSalesEvents() {
         '.inquiry-viewer.show',
     ].join(',');
     document.addEventListener('keydown', event => {
-        if (salesEls.feedbackOverlay.classList.contains('show')) return;
+        if (salesEls.feedbackOverlay?.classList.contains('show')) return;
         if (salesEls.imageOverlay.classList.contains('show')) {
             if (event.key === 'Escape') closeSalesImagePreview();
             else if (event.key === 'ArrowLeft') salesImageGalleryPrev();

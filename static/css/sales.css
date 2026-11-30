@@ -33,6 +33,23 @@ button { cursor: pointer; }
 
 .sales-topbar { color: #758198; border-bottom: 1px solid #edf1f6; background: #fbfcfe; font-size: 12px; }
 .topbar-inner { height: 36px; display: flex; align-items: center; justify-content: space-between; }
+.topbar-user { display: flex; align-items: center; gap: 10px; }
+.topbar-logout {
+  padding: 2px 0;
+  color: #999;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.topbar-logout:hover {
+  color: #999;
+  background: transparent;
+  text-decoration: underline;
+}
+
 .topbar-inner strong { color: var(--sales-blue); font-weight: 700; }
 .topbar-status { display: flex; align-items: center; gap: 7px; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--sales-green); box-shadow: 0 0 0 4px rgba(23,166,115,.1); }

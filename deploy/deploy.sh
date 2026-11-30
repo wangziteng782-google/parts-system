@@ -19,6 +19,9 @@ git fetch origin
 git checkout "$BRANCH"
 git reset --hard "origin/$BRANCH"
 
+# 服务器只跑 Web 服务，不跑定时任务，也不需要文档目录
+rm -rf docs jobs
+
 # 2. 安装依赖
 echo "[2/5] 检查依赖..."
 .venv/bin/pip install -r requirements.txt

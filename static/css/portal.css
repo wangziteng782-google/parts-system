@@ -1,0 +1,454 @@
+/* 门户登录页样式。
+   背景不用位图，全部用 CSS 渐变 + 几何图形绘制：
+   位图在不同分辨率下会被拉伸模糊，纯 CSS 在任何屏上都清晰，且零请求。 */
+:root {
+    --portal-blue: #2f7cf6;
+    --portal-blue-dark: #1f66e0;
+    --portal-text: #1b2740;
+    --portal-muted: #8a96aa;
+    --portal-border: #e3eaf3;
+    --portal-error: #d94b4b;
+    font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+/* ===== 整屏背景：多层渐变叠出景深 ===== */
+body.portal-login-body {
+    position: relative;
+    min-height: 100vh;
+    margin: 0;
+    color: var(--portal-text);
+    font-size: 14px;
+    overflow: hidden;
+    background-color: #dcebfd;
+    background-image:
+        /* 右侧同心环，圆心落在卡片后方，像从卡片发散出去 */
+        radial-gradient(circle at 72% 50%, transparent 30%, rgba(255, 255, 255, .50) 30.12%, transparent 30.45%),
+        radial-gradient(circle at 72% 50%, transparent 39%, rgba(255, 255, 255, .34) 39.12%, transparent 39.45%),
+        radial-gradient(circle at 72% 50%, transparent 49%, rgba(255, 255, 255, .20) 49.12%, transparent 49.45%),
+        /* 左下柔光球 */
+        radial-gradient(circle 380px at 12% 88%, rgba(255, 255, 255, .55), transparent 70%),
+        /* 右上角偏深的蓝，制造纵深 */
+        radial-gradient(ellipse 70% 60% at 100% 0%, rgba(35, 106, 214, .30), transparent 62%),
+        /* 顶部中央高光 */
+        radial-gradient(ellipse 80% 55% at 46% -10%, #ffffff 0%, rgba(255, 255, 255, 0) 60%),
+        /* 主体渐变 */
+        linear-gradient(162deg, #4694f6 0%, #79b4f9 20%, #a9d0fb 44%, #cfe6fd 68%, #eaf5ff 88%, #f4faff 100%);
+}
+
+/* 两条斜向光带 */
+.portal-sky {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+        linear-gradient(104deg, transparent 30%, rgba(255, 255, 255, .30) 42%, rgba(255, 255, 255, .04) 50%, transparent 58%),
+        linear-gradient(98deg, transparent 60%, rgba(255, 255, 255, .22) 72%, transparent 82%);
+    mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 88%);
+}
+
+/* 底部地面：一条渐隐的浅色带，替代生硬的地平线 */
+.portal-sky::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 26%;
+    background: linear-gradient(180deg, transparent, rgba(255, 255, 255, .55));
+}
+
+.portal-login-wrap {
+    position: relative;
+    z-index: 1;
+    min-height: 100vh;
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 0 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 48px;
+}
+
+/* ===== 左侧品牌区 ===== */
+.portal-brand {
+    flex: 1 1 auto;
+    max-width: 640px;
+}
+
+/* 左上角品牌标识，脱离内容流固定在角落 */
+.portal-topbar {
+    position: absolute;
+    left: 48px;
+    top: 34px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    color: #ffffff;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    text-shadow: 0 2px 8px rgba(21, 74, 148, .35);
+}
+
+/* 白色 logo 是 511x784 的竖长图，按高度约束，宽度自适应 */
+.portal-brand-logo {
+    width: auto;
+    height: 42px;
+    filter: drop-shadow(0 2px 4px rgba(21, 74, 148, .35));
+}
+
+.portal-brand-title {
+    margin: 0;
+    color: #17457f;
+    font-size: 54px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    line-height: 1.1;
+    text-shadow: 0 2px 14px rgba(255, 255, 255, .55);
+}
+
+.portal-brand-sub {
+    margin: 16px 0 0;
+    color: #2b5b9b;
+    font-size: 17px;
+    font-weight: 500;
+    letter-spacing: .4px;
+}
+
+.portal-brand-rule {
+    display: block;
+    width: 48px;
+    height: 4px;
+    margin: 24px 0 32px;
+    background: linear-gradient(90deg, #2f7cf6, #62a2ff);
+    border-radius: 2px;
+}
+
+/* 三个卖点卡片 */
+.portal-features {
+    display: flex;
+    gap: 26px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.portal-features li {
+    position: relative;
+    flex: 1 1 0;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 15px 14px;
+    background: rgba(255, 255, 255, .82);
+    border: 1px solid rgba(255, 255, 255, .95);
+    border-radius: 14px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 10px 26px rgba(44, 100, 180, .13);
+}
+
+/* 卡片之间的小箭头，落在 gap 中间 */
+.portal-features li + li::before {
+    content: "";
+    position: absolute;
+    left: -16px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    border-top: 1.8px solid #6fa4e8;
+    border-right: 1.8px solid #6fa4e8;
+    transform: translateY(-50%) rotate(45deg);
+}
+
+.portal-feature-icon {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    color: #2f7cf6;
+    background: linear-gradient(160deg, #eaf3ff, #ffffff);
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px rgba(47, 124, 246, .12);
+}
+
+.portal-feature-icon svg { width: 19px; height: 19px; }
+
+.portal-features strong {
+    display: block;
+    color: #23425f;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.portal-features em {
+    display: block;
+    color: #7b8ea8;
+    font-size: 12px;
+    font-style: normal;
+    line-height: 1.4;
+}
+
+/* ===== 右侧登录卡片 ===== */
+.portal-login-card {
+    flex: 0 0 auto;
+    width: 430px;
+    padding: 42px 40px 32px;
+    background: #ffffff;
+    border-radius: 20px;
+    box-shadow:
+        0 30px 70px rgba(28, 72, 138, .20),
+        0 2px 8px rgba(28, 72, 138, .06);
+}
+
+.portal-card-title {
+    margin: 0 0 8px;
+    color: #1b2740;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -.4px;
+}
+
+.portal-card-sub {
+    margin: 0 0 28px;
+    color: var(--portal-muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.portal-login-form { display: block; }
+
+/* 带图标的输入框 */
+.portal-field {
+    position: relative;
+    display: block;
+    margin-bottom: 15px;
+}
+
+.portal-field-svg {
+    position: absolute;
+    left: 15px;
+    top: 50%;
+    width: 19px;
+    height: 19px;
+    color: #9aa8bd;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.portal-field input {
+    width: 100%;
+    height: 50px;
+    padding: 0 46px 0 44px;
+    color: var(--portal-text);
+    background: #fff;
+    border: 1px solid #dfe7f1;
+    border-radius: 11px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+}
+
+.portal-field input:focus {
+    border-color: var(--portal-blue);
+    box-shadow: 0 0 0 3px rgba(47, 124, 246, .13);
+}
+
+.portal-field input::placeholder { color: #b3bccc; }
+
+/* 密码显示/隐藏 */
+.portal-eye {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    color: #9aa8bd;
+    background: none;
+    border: none;
+    border-radius: 7px;
+    transform: translateY(-50%);
+    cursor: pointer;
+}
+
+.portal-eye:hover { color: var(--portal-blue); }
+.portal-eye svg { width: 19px; height: 19px; }
+/* 默认划一道斜线表示“当前隐藏”，点开后去掉 */
+.portal-eye-slash { opacity: 1; transition: opacity .15s; }
+.portal-eye.show .portal-eye-slash { opacity: 0; }
+
+.portal-login-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 4px 0 22px;
+}
+
+.portal-remember {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: #5b6b84;
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.portal-remember input {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--portal-blue);
+    cursor: pointer;
+}
+
+
+.portal-error {
+    margin: 0 0 15px;
+    padding: 10px 13px;
+    color: var(--portal-error);
+    background: #fef2f2;
+    border: 1px solid #fbd5d5;
+    border-radius: 9px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.portal-error[hidden] { display: none; }
+
+.portal-submit {
+    width: 100%;
+    height: 50px;
+    color: #fff;
+    background: linear-gradient(90deg, #4b93fd, #2f74f0);
+    border: none;
+    border-radius: 26px;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 3px;
+    cursor: pointer;
+    box-shadow: 0 10px 24px rgba(47, 124, 246, .32);
+    transition: filter .15s, transform .1s;
+}
+
+.portal-submit:hover:not(:disabled) { filter: brightness(1.06); }
+.portal-submit:active:not(:disabled) { transform: translateY(1px); }
+.portal-submit:disabled { opacity: .66; cursor: not-allowed; }
+
+/* ===== 漂浮的玻璃几何块，纯装饰 ===== */
+.portal-deco {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.portal-deco > span { position: absolute; display: block; }
+
+/* 圆角玻璃方块 */
+.portal-deco-cube {
+    background: linear-gradient(145deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .12));
+    border: 1px solid rgba(255, 255, 255, .7);
+    border-radius: 18px;
+    box-shadow: 0 18px 40px rgba(42, 98, 180, .10);
+    backdrop-filter: blur(3px);
+}
+
+.portal-deco-a {
+    left: 4%;
+    top: 20%;
+    width: 84px;
+    height: 84px;
+    transform: rotate(-14deg);
+}
+
+.portal-deco-c {
+    right: 3%;
+    top: 12%;
+    width: 62px;
+    height: 62px;
+    border-radius: 50%;
+    transform: rotate(8deg);
+}
+
+/* 空心圆环 */
+.portal-deco-ring {
+    left: 46%;
+    bottom: 8%;
+    width: 140px;
+    height: 140px;
+    border: 1.5px solid rgba(255, 255, 255, .55);
+    border-radius: 50%;
+}
+
+.portal-deco-b::after {
+    content: "";
+    position: absolute;
+    inset: 18px;
+    border: 1px solid rgba(255, 255, 255, .40);
+    border-radius: 50%;
+}
+
+/* 小光点 */
+.portal-deco-dot {
+    width: 7px;
+    height: 7px;
+    background: rgba(255, 255, 255, .85);
+    border-radius: 50%;
+    box-shadow: 0 0 12px rgba(255, 255, 255, .9);
+}
+
+.portal-deco-d { left: 32%; top: 14%; }
+.portal-deco-e { right: 24%; bottom: 20%; width: 5px; height: 5px; }
+
+/* ===== 中等屏：收紧间距 ===== */
+@media (max-width: 1180px) {
+    .portal-login-wrap { padding: 0 32px; gap: 32px; }
+    .portal-topbar { left: 32px; }
+    .portal-brand-title { font-size: 44px; }
+    .portal-login-card { width: 400px; padding: 36px 32px 28px; }
+    .portal-features { gap: 18px; }
+    .portal-features li + li::before { left: -12px; }
+}
+
+/* ===== 窄屏：品牌区收起，只留卡片。左上角 logo 保留 ===== */
+@media (max-width: 900px) {
+    .portal-login-wrap {
+        justify-content: center;
+        padding: 24px 20px;
+    }
+
+    .portal-topbar {
+        left: 20px;
+        top: 20px;
+        font-size: 17px;
+    }
+
+    .portal-brand-logo { height: 32px; }
+
+    .portal-brand,
+    .portal-deco { display: none; }
+
+    .portal-login-card {
+        width: 100%;
+        max-width: 410px;
+        padding: 32px 26px 26px;
+    }
+
+    .portal-card-title { font-size: 25px; }
+}
+
+@media (max-width: 380px) {
+    .portal-login-card { padding: 26px 20px 22px; }
+    .portal-field input { height: 46px; }
+    .portal-submit { height: 46px; }
+}

@@ -17,6 +17,28 @@ def ensure_sales_query_logs_has_result(conn):
         conn.commit()
 
 
+def ensure_sales_query_logs_source(conn):
+    """sales_query_logs 新增 source 列，区分内部查询与门户查询。
+
+    加这一列是因为两边的主键空间会撞：user_id 原本只对应 yh_admin_user.id，
+    门户账号在 portal_users 里自增也从 1 开始，同一个 user_id 可能是两个人。
+    历史数据默认算 internal。
+    """
+    cursor = conn.cursor()
+    cursor.execute("SHOW COLUMNS FROM sales_query_logs LIKE 'source'")
+    if not cursor.fetchone():
+        logger.info("[数据库迁移] sales_query_logs 新增 source 列")
+        cursor.execute(
+            """ALTER TABLE sales_query_logs
+               ADD COLUMN source VARCHAR(16) NOT NULL DEFAULT 'internal'
+               COMMENT '查询来源：internal=内部，portal=门户'"""
+        )
+        cursor.execute(
+            "ALTER TABLE sales_query_logs ADD KEY idx_sales_query_source_time (source, created_at)"
+        )
+        conn.commit()
+
+
 def  ensure_employee_operation_logs_table(conn):
     """创建员工操作日志表，并修复历史数据快照。"""
     cursor = conn.cursor()
@@ -735,6 +757,33 @@ def ensure_part_inquiries_table(conn):
             logger.info("[数据库迁移] part_inquiries.inquiry_mission_id 已允许为空")
         except Exception as exc:
             logger.warning("[数据库迁移] part_inquiries.inquiry_mission_id 放开可空失败：%s", exc)
+    conn.commit()
+
+
+def ensure_portal_users_table(conn):
+    """确保外部门户账号表存在。
+
+    门户用户与 OA 内部账号完全隔离：不写 yh_admin_user，不参与 JWT 交接，
+    只用于 /portal 的账号密码登录。密码存 scrypt 哈希，不存明文。
+    username 列存的是手机号（登录标识），列名沿用建表时的叫法，不为登录方式改表。
+    """
+    cursor = conn.cursor()
+    cursor.execute(
+        """CREATE TABLE IF NOT EXISTS portal_users (
+            id INT NOT NULL AUTO_INCREMENT COMMENT '账号ID',
+            username VARCHAR(64) NOT NULL COMMENT '登录标识，存手机号',
+            display_name VARCHAR(64) NULL COMMENT '显示名，登录后页面右上角展示',
+            password_hash VARCHAR(255) NOT NULL COMMENT 'scrypt 密码哈希',
+            is_active TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用：1启用，0停用',
+            remark VARCHAR(255) NULL COMMENT '备注，记单位或对接人',
+            last_login_at DATETIME NULL COMMENT '最后登录时间',
+            last_login_ip VARCHAR(64) NULL COMMENT '最后登录IP',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_portal_username (username)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='外部门户账号，仅用于/portal账号密码登录'"""
+    )
     conn.commit()
 
 

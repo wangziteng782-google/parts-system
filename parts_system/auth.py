@@ -3,9 +3,10 @@
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 import os
+import threading
 import time
 from typing import Optional
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import jwt
 from fastapi import Request
@@ -317,6 +318,241 @@ def _build_cors_headers(origin: str) -> dict:
     }
 
 
+# ==================== 外部门户（/portal）账号密码登录 ====================
+# 与 OA 那套完全隔离：不复用 oa_token，不接受 ?t=，也不回写 OA cookie。
+# 两套 session 用不同的 cookie 名和 token_type，互相不能拿去冒充。
+
+PORTAL_COOKIE_NAME = os.getenv("PARTS_PORTAL_COOKIE_NAME", "parts_portal_session").strip()
+PORTAL_LOGIN_PAGE = "/portal/login"
+PORTAL_LOGIN_API = "/api/portal/login"
+PORTAL_LOGOUT_API = "/api/portal/logout"
+PORTAL_HOME = "/portal"
+PORTAL_PUBLIC_PATHS = {PORTAL_LOGIN_PAGE, PORTAL_LOGIN_API, PORTAL_LOGOUT_API}
+# 门户域名下还允许访问的静态资源（登录页图标等），其余 /static/ 也放行
+PORTAL_PUBLIC_ASSETS = {"/favicon.ico"}
+# 门户专用域名，逗号分隔，如 sales.yitikeji.com。
+# 留空则不启用域名拦截，只按 /portal 路径区分（本地开发用）。
+PORTAL_HOSTS = {
+    item.strip().lower()
+    for item in os.getenv("PARTS_PORTAL_HOSTS", "").split(",")
+    if item.strip()
+}
+
+
+def _request_host(request: Request) -> str:
+    """取真实访问的域名；优先看反代传来的 Host，兼容带端口写法。"""
+    host = (
+        request.headers.get("x-forwarded-host")
+        or request.headers.get("host")
+        or ""
+    )
+    return host.split(",")[0].strip().lower().split(":")[0]
+
+
+def _is_portal_host(request: Request) -> bool:
+    if not PORTAL_HOSTS:
+        return False
+    return _request_host(request) in PORTAL_HOSTS
+PORTAL_SESSION_MAX_MINUTES = max(
+    1,
+    int(os.getenv("PARTS_PORTAL_SESSION_MAX_MINUTES", "480")),
+)
+# 登录失败节流：同一 用户名+IP 15 分钟内错 5 次就锁住，防外面拿这个页面暴力试密码
+PORTAL_MAX_FAILURES = 5
+PORTAL_LOCK_SECONDS = 900
+_portal_login_failures: dict[tuple[str, str], list] = {}
+_portal_login_lock = threading.Lock()
+
+
+def _is_portal_path(path: str) -> bool:
+    return (
+        path == PORTAL_HOME
+        or path.startswith(PORTAL_HOME + "/")
+        or path == "/api/portal"
+        or path.startswith("/api/portal/")
+    )
+
+
+def _portal_client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()[:64]
+    return (request.client.host if request.client else "")[:64]
+
+
+def _portal_login_blocked(username: str, ip: str) -> bool:
+    key = (username, ip)
+    now = time.time()
+    with _portal_login_lock:
+        stamps = [t for t in _portal_login_failures.get(key, []) if now - t < PORTAL_LOCK_SECONDS]
+        if stamps:
+            _portal_login_failures[key] = stamps
+        else:
+            _portal_login_failures.pop(key, None)
+        return len(stamps) >= PORTAL_MAX_FAILURES
+
+
+def _portal_note_failure(username: str, ip: str) -> None:
+    key = (username, ip)
+    now = time.time()
+    with _portal_login_lock:
+        stamps = [t for t in _portal_login_failures.get(key, []) if now - t < PORTAL_LOCK_SECONDS]
+        stamps.append(now)
+        _portal_login_failures[key] = stamps
+
+
+def _portal_clear_failures(username: str, ip: str) -> None:
+    with _portal_login_lock:
+        _portal_login_failures.pop((username, ip), None)
+
+
+def load_portal_user_by_username(username: str) -> Optional[dict]:
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """SELECT id, username, display_name, password_hash, is_active
+               FROM portal_users WHERE username=%s LIMIT 1""",
+            (username,),
+        )
+        return cursor.fetchone()
+    finally:
+        conn.close()
+
+
+def load_portal_user_by_id(user_id: int) -> Optional[dict]:
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """SELECT id, username, display_name, is_active
+               FROM portal_users WHERE id=%s LIMIT 1""",
+            (user_id,),
+        )
+        return cursor.fetchone()
+    finally:
+        conn.close()
+
+
+def _portal_user_payload(row: dict) -> dict:
+    """统一成和内部用户同形状的 dict，页面模板不用分两套取值。"""
+    return {
+        "id": int(row["id"]),
+        "username": row.get("username"),
+        "nickname": row.get("display_name") or row.get("username"),
+        "role_id": None,
+        "department_id": None,
+        "is_portal": True,
+    }
+
+
+def encode_portal_session(user_id: int) -> tuple[str, int]:
+    if not SESSION_SECRET_KEY:
+        raise AuthenticationError("会话签名密钥尚未配置", status_code=503)
+    now = datetime.now(timezone.utc)
+    expires_at = int((now + timedelta(minutes=PORTAL_SESSION_MAX_MINUTES)).timestamp())
+    token = jwt.encode(
+        {
+            "token_type": "parts_portal_session",
+            "user_id": int(user_id),
+            "iat": int(now.timestamp()),
+            "exp": expires_at,
+        },
+        SESSION_SECRET_KEY,
+        algorithm=JWT_ALGORITHM,
+    )
+    return token, expires_at
+
+
+def _decode_portal_session(token: str) -> int:
+    if not SESSION_SECRET_KEY:
+        raise AuthenticationError("会话签名密钥尚未配置", status_code=503)
+    try:
+        claims = jwt.decode(
+            token,
+            SESSION_SECRET_KEY,
+            algorithms=[JWT_ALGORITHM],
+            options={"require": ["exp", "iat", "user_id", "token_type"]},
+            leeway=10,
+        )
+    except jwt.ExpiredSignatureError as exc:
+        raise AuthenticationError("登录已过期，请重新登录") from exc
+    except jwt.InvalidTokenError as exc:
+        raise AuthenticationError("登录状态无效，请重新登录") from exc
+    if claims.get("token_type") != "parts_portal_session":
+        raise AuthenticationError("登录状态类型无效，请重新登录")
+    return int(claims["user_id"])
+
+
+def _portal_login_redirect(request: Request) -> RedirectResponse:
+    next_path = request.url.path
+    if request.url.query:
+        next_path += "?" + request.url.query
+    return RedirectResponse(
+        url=f"{PORTAL_LOGIN_PAGE}?next={quote(next_path, safe='')}",
+        status_code=303,
+    )
+
+
+async def _portal_authentication(request: Request, call_next):
+    """门户分支：只认门户 cookie，缺了就跳登录页。"""
+    path = request.url.path
+    is_api = path.startswith("/api/")
+    session_token = request.cookies.get(PORTAL_COOKIE_NAME)
+
+    if path in PORTAL_PUBLIC_PATHS:
+        # 已登录还去开登录页，直接送回门户首页
+        if path == PORTAL_LOGIN_PAGE and session_token:
+            try:
+                load_portal_user_by_id(_decode_portal_session(session_token))
+                return RedirectResponse(url=PORTAL_HOME, status_code=303)
+            except (AuthenticationError, Exception):
+                pass
+        return await call_next(request)
+
+    user = None
+    error = None
+    if not session_token:
+        error = AuthenticationError("缺少登录凭证，请先登录")
+    else:
+        try:
+            row = load_portal_user_by_id(_decode_portal_session(session_token))
+            if not row:
+                raise AuthenticationError("账号不存在，请重新登录")
+            if int(row.get("is_active") or 0) != 1:
+                raise AuthenticationError("账号已停用，请联系管理员", status_code=403)
+            user = _portal_user_payload(row)
+        except AuthenticationError as exc:
+            error = exc
+
+    if error is not None:
+        logger.warning(
+            "[门户认证失败] path=%s | status=%s | reason=%s",
+            path, error.status_code, error.message,
+        )
+        if is_api:
+            response = JSONResponse(
+                status_code=error.status_code,
+                content={"detail": error.message, "portal_login": True},
+            )
+        else:
+            response = _portal_login_redirect(request)
+        if session_token:
+            response.delete_cookie(PORTAL_COOKIE_NAME, path="/")
+        return response
+
+    if path == PORTAL_HOME:
+        # 登录后进统一入口，省得用户记具体页面
+        return RedirectResponse(url="/portal/sales", status_code=303)
+
+    request.state.current_user = user
+    context_token = _current_user.set(user)
+    try:
+        return await call_next(request)
+    finally:
+        _current_user.reset(context_token)
+
+
 async def authentication_middleware(request: Request, call_next):
     path = request.url.path
     is_oa = path.startswith("/api/oa/")
@@ -328,6 +564,20 @@ async def authentication_middleware(request: Request, call_next):
             content={"detail": "ok"},
             headers=_build_cors_headers(OA_CORS_ORIGIN),
         )
+
+    # 门户域名：只放行 /portal 与静态资源，其它一律拒绝。
+    # 这样即使有人在门户域名下手敲 /goods、/sales、/logs 也进不去内部功能。
+    if _is_portal_host(request) and not _is_portal_path(path):
+        if path.startswith("/static/") or path in PORTAL_PUBLIC_ASSETS:
+            return await call_next(request)
+        logger.warning("[门户域名拦截] host=%s | path=%s", _request_host(request), path)
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "当前域名只提供价格查询服务"},
+        )
+
+    if _is_portal_path(path):
+        return await _portal_authentication(request, call_next)
 
     if not _is_protected_path(path):
         response = await call_next(request)

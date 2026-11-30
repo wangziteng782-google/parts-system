@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>易梯 - 电梯配件</title>
+    <link rel="icon" href="/static/img/favicon.ico" sizes="any">
+    <link rel="apple-touch-icon" href="/static/img/site-logo.png">
+    <link rel="stylesheet" href="/static/css/portal.css?v=20261130-4">
+</head>
+<body class="portal-login-body">
+    <div class="portal-sky" aria-hidden="true"></div>
+
+    <!-- 漂浮的几何装饰：纯 CSS 画的玻璃块，只是氛围，不影响任何交互 -->
+    <div class="portal-deco" aria-hidden="true">
+        <span class="portal-deco-cube portal-deco-a"></span>
+        <span class="portal-deco-ring portal-deco-b"></span>
+        <span class="portal-deco-cube portal-deco-c"></span>
+        <span class="portal-deco-dot portal-deco-d"></span>
+        <span class="portal-deco-dot portal-deco-e"></span>
+    </div>
+
+    <!-- 左上角品牌标识：独立于内容流，固定在页面角落 -->
+    <div class="portal-topbar">
+        <img src="/static/img/portal-logo-white.png" alt="易梯" class="portal-brand-logo">
+        <span>易梯</span>
+    </div>
+
+    <main class="portal-login-wrap">
+        <!-- 左侧品牌区 -->
+        <section class="portal-brand">
+            <h1 class="portal-brand-title">易梯配件库</h1>
+            <p class="portal-brand-sub">快速查询配件价格 · 轻松了解产品信息</p>
+            <span class="portal-brand-rule" aria-hidden="true"></span>
+
+            <ul class="portal-features">
+                <li>
+                    <span class="portal-feature-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+                    </span>
+                    <div><strong>快速查询</strong><em>配件价格</em></div>
+                </li>
+                <li>
+                    <span class="portal-feature-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 7.5v9L12 21l9-4.5v-9L12 3Z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>
+                    </span>
+                    <div><strong>海量产品</strong><em>规格齐全</em></div>
+                </li>
+                <li>
+                    <span class="portal-feature-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>
+                    </span>
+                    <div><strong>精准匹配</strong><em>高效便捷</em></div>
+                </li>
+            </ul>
+        </section>
+
+        <!-- 右侧登录卡片 -->
+        <section class="portal-login-card">
+            <h2 class="portal-card-title">欢迎登录</h2>
+            <p class="portal-card-sub">登录后即可使用易梯配件库查询功能</p>
+
+            <form class="portal-login-form" id="portalLoginForm" method="post" autocomplete="on">
+                <label class="portal-field portal-field-icon">
+                    <svg class="portal-field-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+                    <input type="tel" id="portalUsername" name="username"
+                           inputmode="numeric" autocomplete="username"
+                           placeholder="请输入账号" maxlength="20" required autofocus>
+                </label>
+
+                <label class="portal-field portal-field-icon">
+                    <svg class="portal-field-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8.2 10.5V7.6a3.8 3.8 0 0 1 7.6 0v2.9"/></svg>
+                    <input type="password" id="portalPassword" name="password"
+                           autocomplete="current-password" placeholder="请输入密码"
+                           maxlength="128" required>
+                    <button type="button" class="portal-eye" id="portalEye" aria-label="显示密码">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.9"/><path class="portal-eye-slash" d="M4 20 20 4"/></svg>
+                    </button>
+                </label>
+
+                <div class="portal-login-row">
+                    <label class="portal-remember">
+                        <input type="checkbox" id="portalRemember" checked>
+                        <span>记住我</span>
+                    </label>
+                </div>
+
+                <p class="portal-error" id="portalError" role="alert"{% if not error_message %} hidden{% endif %}>{{ error_message }}</p>
+
+                <button type="submit" class="portal-submit" id="portalSubmit">
+                    <span>登录</span>
+                </button>
+            </form>
+
+        </section>
+    </main>
+
+    <script>
+        const nextPath = {{ next_path|tojson }};
+        const form = document.getElementById('portalLoginForm');
+        const errorBox = document.getElementById('portalError');
+        const submitButton = document.getElementById('portalSubmit');
+        const submitLabel = submitButton.querySelector('span');
+        const rememberBox = document.getElementById('portalRemember');
+        const usernameInput = document.getElementById('portalUsername');
+        const passwordInput = document.getElementById('portalPassword');
+        const REMEMBER_KEY = 'parts_portal_account';
+
+        // 记住我：账号和密码都存 localStorage
+        try {
+            const raw = localStorage.getItem(REMEMBER_KEY);
+            if (raw) {
+                let saved = null;
+                try { saved = JSON.parse(raw); } catch (_) {
+                    // 兼容旧版只存手机号的纯字符串
+                    saved = {username: raw, password: ''};
+                }
+                if (saved && saved.username) {
+                    usernameInput.value = saved.username;
+                    passwordInput.value = saved.password || '';
+                    rememberBox.checked = true;
+                }
+            }
+        } catch (_) {}
+
+        function showError(message) {
+            errorBox.textContent = message;
+            errorBox.hidden = false;
+        }
+
+        // 密码可见切换
+        document.getElementById('portalEye').addEventListener('click', event => {
+            const button = event.currentTarget;
+            const show = passwordInput.type === 'password';
+            passwordInput.type = show ? 'text' : 'password';
+            button.classList.toggle('show', show);
+            button.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+        });
+
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            errorBox.hidden = true;
+
+            const username = usernameInput.value.trim();
+            const password = passwordInput.value;
+            if (!username || !password) {
+                showError('请输入账号和密码');
+                return;
+            }
+            if (!/^1\d{10}$/.test(username.replace(/\D/g, ''))) {
+                showError('请输入 11 位手机号');
+                return;
+            }
+
+            try {
+                if (rememberBox.checked) {
+                    localStorage.setItem(REMEMBER_KEY, JSON.stringify({username, password}));
+                } else {
+                    localStorage.removeItem(REMEMBER_KEY);
+                }
+            } catch (_) {}
+
+            submitButton.disabled = true;
+            submitLabel.textContent = '登录中…';
+            try {
+                const response = await fetch('/api/portal/login', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({username, password}),
+                });
+                let data = {};
+                try { data = await response.json(); } catch (_) {}
+                if (!response.ok) {
+                    showError(data.detail || '登录失败，请稍后重试');
+                    submitButton.disabled = false;
+                    submitLabel.textContent = '登录';
+                    return;
+                }
+                location.href = data.redirect || nextPath;
+            } catch (_) {
+                showError('网络异常，请检查网络后重试');
+                submitButton.disabled = false;
+                submitLabel.textContent = '登录';
+            }
+        });
+    </script>
+</body>
+</html>
