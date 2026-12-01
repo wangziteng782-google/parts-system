@@ -177,6 +177,8 @@
                     submitLabel.textContent = '登录';
                     return;
                 }
+                // 提示由销售页的全局 toast 显示，这里只留一个一次性标记
+                try { sessionStorage.setItem('partsPortalLoginSuccess', '1'); } catch (_) {}
                 location.href = data.redirect || nextPath;
             } catch (_) {
                 showError('网络异常，请检查网络后重试');

@@ -693,6 +693,8 @@ function applySalesSpecSelection(forcedEntry = null) {
     const usable = hasUsableVariantPrice(quote);
 
     activeSalesVariantGroupId = usable ? String(entry.variant_group_id) : '';
+    // 一键询价要根据当前组合有哪些票预选发票类型，专票/普票/没票由这一条报价判断
+    window.activeSalesVariantInvoiceHint = usable ? quote : null;
     activeSalesSpecState = !complete ? 'incomplete' : (usable ? 'matched' : 'missing');
 
     salesEls.detailPartsPriceContent.innerHTML = renderSalesVariantPrices(activeSalesVariantPool);
@@ -870,6 +872,7 @@ function stepSalesDetailImage(delta) {
 
 async function loadSalesPartVariantQuotes(partId, item) {
     activeSalesDetailPartId = partId;
+    window.activeSalesVariantInvoiceHint = null;
     salesEls.detailPartsPrices.hidden = false;
     salesEls.detailPartsPriceContent.innerHTML = '<div class="sales-detail-price-loading">正在加载价格信息...</div>';
     try {
@@ -1341,3 +1344,11 @@ function bindSalesEvents() {
 bindSalesEvents();
 setSalesView(salesState.view);
 loadSalesProducts();
+
+// 门户登录成功：复用销售页全局 toast，登录后跳过来只提示一次
+try {
+    if (salesView.isPortal && sessionStorage.getItem('partsPortalLoginSuccess') === '1') {
+        sessionStorage.removeItem('partsPortalLoginSuccess');
+        showSalesToast('登录成功', 'success');
+    }
+} catch (_) {}

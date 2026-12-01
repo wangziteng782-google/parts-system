@@ -194,6 +194,7 @@ async function openInquiry(sourceItem = null, options = {}) {
     inquiryState.specText = String(options.specText || '').trim();
     inquiryState.goodsSource = String(options.goodsSource || '').trim();
     inquiryState.missSpec = Boolean(options.missSpec);
+    inquiryState.invoiceHint = options.invoiceHint || null;
     inquiryState.client = null;
     inquiryState.goods = [];
     inquiryState.chatType = '主';
@@ -250,6 +251,7 @@ async function resumeInquiry(sourceItem = null, options = {}) {
     inquiryState.specText = String(options.specText || '').trim();
     inquiryState.goodsSource = String(options.goodsSource || '').trim();
     inquiryState.missSpec = Boolean(options.missSpec);
+    inquiryState.invoiceHint = options.invoiceHint || null;
     // 只有从表单点「增加商品」出来的，回程才补一行；单纯再点开表单不加空行
     const picking = inquiryState.pickingGoods;
     inquiryState.pickingGoods = false;
@@ -439,6 +441,14 @@ function currentGoodsSource() {
     return inquiryState.goodsSource || (inquiryState.sourceItem ? '工具箱' : '采购');
 }
 
+// 报价里有值才算有这种票；0 / 空 / 非数字都当作没有
+function hasPositiveAmount(value) {
+    const text = detailValue(value);
+    if (!text) return false;
+    const amount = Number(text.replace(/[^\d.-]/g, ''));
+    return Number.isFinite(amount) && amount > 0;
+}
+
 // 配件库商品 → OA 表单字段：只映射配件库确实有、表单也确实在填的
 function goodsPrefill(item) {
     if (!item) return {};
@@ -447,7 +457,7 @@ function goodsPrefill(item) {
     const model = detailValue(item.model);
     // 缺规格时把选中的规格组合当型号传，价格留空让采购报
     const specText = String(inquiryState.specText || '').trim();
-    // 主价格是配件库展示给销售的那一档，含专票价单独给「含税售价」
+    // 价格仍按原来展示价带入，一键询价带的是发票类型，不是价格
     const price = detailValue(item.display_price) || detailValue(item.display_price_min);
     const priceTax = detailValue(item.special_price);
     const remark = detailValue(item.remark);
@@ -461,6 +471,21 @@ function goodsPrefill(item) {
         if (price) prefill.goods_price = price;
         if (priceTax) prefill.goods_price_tax = priceTax;
         if (remark) prefill.goods_describe = remark;
+    }
+    // 按选中组合有哪些票预选发票类型：专票优先，其次普票，都没有就是不要票
+    // 选完客户到真正生成行之间 state 可能被别处重置，这里再兜底取一次当前组合
+    const hint = inquiryState.invoiceHint || window.activeSalesVariantInvoiceHint || {
+        special_invoice_price: document.getElementById('salesDetailSpecialPrice')?.textContent,
+        general_invoice_price: document.getElementById('salesDetailGeneralPrice')?.textContent,
+    };
+    if (hint) {
+        const hasSpecial = hint.special_invoice_available === true
+            || hasPositiveAmount(hint.special_invoice_price);
+        const hasGeneral = hint.general_invoice_available === true
+            || hasPositiveAmount(hint.general_invoice_price);
+        if (hasSpecial) prefill.invoice = 1;
+        else if (hasGeneral) prefill.invoice = 0;
+        else prefill.invoice = 2;
     }
     // 品牌是 OA 的下拉（存 id），只有名字完全对上才填，避免塞个错 id
     const factory = configIdByName('factory', item.product_brand);
@@ -509,7 +534,7 @@ function addGoodsRow(prefill = {}) {
         goods_price: prefill.goods_price || '',
         goods_price_tax: prefill.goods_price_tax || '',
         tax_rate: '',
-        invoice: 0,
+        invoice: prefill.invoice ?? 0,
         invoice_company: '',
         post_fee: '',
         post_fee_tax_rate: '',
@@ -1363,8 +1388,9 @@ async function submitInquiry() {
 /* ---------------- 事件 ---------------- */
 
 inquiryEls.entry?.addEventListener('click', () => openInquiry());
-// 配件库详情页脚的一键询价：带上当前商品，其余流程一致
-document.getElementById('salesDetailInquiryButton')?.addEventListener('click', () => openInquiry(activeSalesDetailItem));
+// 配件库详情页脚的一键询价：带上当前商品和选中组合的发票类型
+document.getElementById('salesDetailInquiryButton')?.addEventListener('click', () =>
+    openInquiry(activeSalesDetailItem, {invoiceHint: window.activeSalesVariantInvoiceHint}));
 // 关掉询价表单回到选择客户，只有选择客户上的叉才整段退出
 inquiryEls.close?.addEventListener('click', backToClientPicker);
 inquiryEls.cancel?.addEventListener('click', backToClientPicker);
