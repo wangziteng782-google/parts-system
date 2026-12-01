@@ -144,14 +144,23 @@ def list_products(
               "CASE WHEN dpm.id IS NULL THEN 0 ELSE 1 END AS duplicate_marked " \
               "FROM parts" + duplicate_group_join + \
               " LEFT JOIN duplicate_product_marks dpm ON dpm.product_id = parts.id" + where
-        if duplicates_only:
-            sql += " ORDER BY parts.model, parts.id"
-        else:
-            sql += " ORDER BY parts.id"
-        sql += " LIMIT %s OFFSET %s"
-        params.extend([page_size, offset])
-        logger.debug(f"[SQL] {sql} | params={params}")
-        cursor.execute(sql, params)
+        order_sql = "parts.model, parts.id" if duplicates_only else "parts.id"
+        data_params = params
+        # 有搜索词时先精确命中型号，再前缀，最后模糊；重复型号筛选保持原排序
+        if keyword and keyword.strip() and not duplicates_only:
+            normalized_keyword = keyword.replace(" ", "").replace("　", "").lower()
+            order_sql = (
+                "CASE "
+                "WHEN LOWER(REPLACE(REPLACE(parts.model,' ',''),'　','')) = %s THEN 0 "
+                "WHEN LOWER(REPLACE(REPLACE(parts.model,' ',''),'　','')) LIKE %s THEN 1 "
+                "ELSE 2 END, "
+                "parts.id"
+            )
+            data_params = params + [normalized_keyword, normalized_keyword + "%"]
+        sql += " ORDER BY " + order_sql + " LIMIT %s OFFSET %s"
+        data_params = data_params + [page_size, offset]
+        logger.debug(f"[SQL] {sql} | params={data_params}")
+        cursor.execute(sql, data_params)
         items = cursor.fetchall()
 
         # 批量补两个派生字段：待处理反馈数、是否重复型号

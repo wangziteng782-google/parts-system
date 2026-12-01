@@ -473,6 +473,20 @@ def _fetch_parts_products(keyword: str, sort: str, limit: int):
         "price_desc": "(p.display_price_max IS NULL), p.display_price_max DESC, p.id DESC",
     }[sort]
 
+    # 综合排序优先精确型号，其次前缀，最后才是模糊命中；不改变价格/最近报价排序
+    relevance_order = ""
+    relevance_params = []
+    if keyword and keyword.strip() and sort == "default":
+        normalized_keyword = _strip_space(keyword).lower()
+        relevance_order = (
+            "CASE "
+            "WHEN LOWER(REPLACE(REPLACE(p.model,' ',''),'　','')) = %s THEN 0 "
+            "WHEN LOWER(REPLACE(REPLACE(p.model,' ',''),'　','')) LIKE %s THEN 1 "
+            "ELSE 2 END, "
+        )
+        relevance_params = [normalized_keyword, normalized_keyword + "%"]
+        order_sql = relevance_order + order_sql
+
     # 只返回销售详情页真正展示的商品维度字段；质保、发货地、发货时间、报价有效期、
     # 每日截单时间这些以 product_variant_prices 的报价行为准，商品主表不再带
     detail_columns = [
@@ -492,7 +506,10 @@ def _fetch_parts_products(keyword: str, sort: str, limit: int):
         cursor.execute("SELECT COUNT(*) AS total FROM parts p" + where_sql, params)
         total = int(cursor.fetchone()["total"])
 
-        rows = _fetch_parts_rows(cursor, all_select_columns, where_sql, params, order_sql, limit)
+        rows = _fetch_parts_rows(
+            cursor, all_select_columns, where_sql,
+            params + relevance_params, order_sql, limit,
+        )
         single_prices = _collect_single_prices(cursor, [r["id"] for r in rows if r["variant_count"] == 1])
         items = [_build_parts_item(row, single_prices.get(row["id"], {}), detail_columns) for row in rows]
 
