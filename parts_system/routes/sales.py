@@ -221,7 +221,7 @@ def _sort_value(item: dict, sort: str):
         return None
 
 
-def _merge_sales_items(parts_items: list, inquiry_items: list, sort: str) -> list:
+def _merge_sales_items(parts_items: list, inquiry_items: list, sort: str, keyword: str = "") -> list:
     items = [*parts_items, *inquiry_items]
     if sort == "price_asc":
         return sorted(
@@ -241,6 +241,27 @@ def _merge_sales_items(parts_items: list, inquiry_items: list, sort: str) -> lis
                 -int(item["id"]),
             ),
         )
+    if sort == "default" and keyword.strip():
+        # SQL 已按相关性取候选，这里合并询价记录后仍要保持“精确型号优先”
+        normalized_keyword = _strip_space(keyword).lower()
+
+        def relevance(item):
+            model = _strip_space((item.get("model") or "").lower())
+            if model == normalized_keyword:
+                return 0
+            if model.startswith(normalized_keyword):
+                return 1
+            if normalized_keyword in model:
+                return 2
+            return 3
+
+        items = sorted(
+            items,
+            key=lambda item: (_sort_value(item, sort), int(item["id"])),
+            reverse=True,
+        )
+        items.sort(key=relevance)
+        return items
     return sorted(
         items,
         key=lambda item: (_sort_value(item, sort), int(item["id"])),
@@ -926,7 +947,7 @@ async def sales_products(
     for item in inquiry_items:
         item['variant_combinations'] = []
 
-    merged = _merge_sales_items(parts_items, inquiry_items, sort)
+    merged = _merge_sales_items(parts_items, inquiry_items, sort, keyword)
     offset = (page - 1) * page_size
     response_data = {
         "items": merged[offset:offset + page_size],
