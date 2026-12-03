@@ -514,12 +514,8 @@ def _fetch_parts_products(keyword: str, sort: str, limit: int):
         "applicable_elevator_brand", "substitute_model", "precautions",
         "technical_params", "remark", "remark_2", "updater", "filler",
     ]
-    part_price_columns = [
-        "purchase_special_invoice", "purchase_general_invoice",
-        "purchase_shipping",
-    ]
     all_select_columns = ", ".join(
-        [f"p.{field}" for field in detail_columns + part_price_columns + IMAGE_FIELDS]
+        [f"p.{field}" for field in detail_columns + IMAGE_FIELDS]
     )
     conn = get_db()
     try:

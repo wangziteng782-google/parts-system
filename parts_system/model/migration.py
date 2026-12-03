@@ -347,6 +347,23 @@ def ensure_product_spec_required_rules(conn):
     conn.commit()
 
 
+def ensure_parts_purchase_columns_removed(conn):
+    """删除 parts 主表上已废弃的四个采购字段，价格仍保留在 product_variant_prices。"""
+    cursor = conn.cursor()
+    deprecated = (
+        "purchase_cost",
+        "purchase_special_invoice",
+        "purchase_general_invoice",
+        "purchase_shipping",
+    )
+    for col_name in deprecated:
+        cursor.execute("SHOW COLUMNS FROM parts LIKE %s", (col_name,))
+        if cursor.fetchone():
+            logger.info(f"[数据库迁移] parts 删除 {col_name} 字段")
+            cursor.execute(f"ALTER TABLE parts DROP COLUMN {col_name}")
+    conn.commit()
+
+
 def ensure_product_variant_tables(conn):
     """创建产品规格值和规格组合价格表；技术参数改由 parts.technical_params 主表字段提供。"""
     cursor = conn.cursor()

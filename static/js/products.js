@@ -86,7 +86,6 @@ async function init() {
             setField('product_name', data.product_name);
             setField('model', data.ele_type || data.specification);
             setField('product_brand', data.product_brand);
-            setField('purchase_cost', data.purchase_price);
 
             const guess = guessProductTypeByName(data.product_name);
             if (guess) {
@@ -1097,24 +1096,6 @@ async function init() {
                 <div class="product-tags">
                     <span class="tag tag-primary"><span style="opacity:0.7">产品分类：</span><span class="field-value" id="fv-product_type" onclick="editField('product_type')">${escapeHtml(data.product_type || '点击设置三级分类')}</span></span>
                     <span class="tag tag-primary" style="display:none"><span style="opacity:0.7">品类归属：</span><span class="field-value" id="fv-category" onclick="editField('category')">${escapeHtml(data.category || '未分类')}</span></span>
-                </div>
-                <div class="main-price-meta">
-                    <div class="main-price-item purchase-cost-highlight">
-                        <span class="main-price-label">采购成本价</span>
-                        <span class="main-price-value field-value" id="fv-purchase_cost" onclick="editField('purchase_cost')">${escapeHtml(data.purchase_cost || '-')}</span>
-                    </div>
-                    <div class="main-price-item">
-                        <span class="main-price-label">进项专票</span>
-                        <span class="main-price-value field-value" id="fv-purchase_special_invoice" onclick="editField('purchase_special_invoice')">${escapeHtml(data.purchase_special_invoice || '-')}</span>
-                    </div>
-                    <div class="main-price-item">
-                        <span class="main-price-label">进项普票</span>
-                        <span class="main-price-value field-value" id="fv-purchase_general_invoice" onclick="editField('purchase_general_invoice')">${escapeHtml(data.purchase_general_invoice || '-')}</span>
-                    </div>
-                    <div class="main-price-item">
-                        <span class="main-price-label">采购运费</span>
-                        <span class="main-price-value field-value" id="fv-purchase_shipping" onclick="editField('purchase_shipping')">${escapeHtml(data.purchase_shipping || '-')}</span>
-                    </div>
                 </div>
             </div>`;
 

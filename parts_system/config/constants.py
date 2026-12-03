@@ -239,10 +239,6 @@ FIELD_LABELS = {
     "precautions": "注意事项",
     "category": "品类归属",
     "technical_params": "技术参数",
-    "purchase_cost": "采购成本价",
-    "purchase_special_invoice": "进项专票",
-    "purchase_general_invoice": "进项普票",
-    "purchase_shipping": "采购运费",
     "remark": "商品备注",
     "daily_cutoff_time": "每日截单时间",
     "quote_validity": "报价有效期",
@@ -270,16 +266,13 @@ CREATE_PRODUCT_FIELDS = [
     "warranty", "applicable_elevator_brand", "nature",
     "substitute_model", "precautions", "product_type",
     "technical_params", "remark", "remark_2",
-    "purchase_cost", "purchase_special_invoice",
-    "purchase_general_invoice", "purchase_shipping",
 ] + IMAGE_FIELDS
 
 MAIN_FIELDS = [
     "sku_code", "product_name", "product_brand", "model",
     "warranty", "applicable_elevator_brand", "nature",
     "substitute_model", "precautions", "category", "technical_params",
-    "purchase_cost", "purchase_special_invoice", "purchase_general_invoice",
-    "purchase_shipping", "remark", "daily_cutoff_time",
+    "remark", "daily_cutoff_time",
     "quote_validity", "shipping_origin", "shipping_time", "remark_2",
     "updater", "filler", "update_time", "filler_2", "update_time_2", "filler_ip",
     "pricing_mode",

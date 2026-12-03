@@ -62,13 +62,4 @@ let currentProductId = null;
                     ['remark_2', '备注(2)', 'textarea'],
                 ],
             },
-            {
-                title: '定价与价格',
-                fields: [
-                    ['purchase_cost', '采购成本价', 'text'],
-                    ['purchase_special_invoice', '进项专票', 'text'],
-                    ['purchase_general_invoice', '进项普票', 'text'],
-                    ['purchase_shipping', '采购运费', 'text'],
-                ],
-            },
         ];
