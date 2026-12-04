@@ -981,7 +981,7 @@ inquiryEls.goodsRows?.addEventListener('contextmenu', event => {
         if (!good) return;
         // navigator.clipboard 只在 HTTPS 或 localhost 下存在，Firefox 也不支持读图片
         if (!navigator.clipboard?.read) {
-            showSalesToast('当前环境读不了剪贴板，请点一下上传位后按 Ctrl + V');
+            showSalesToast('当前环境读不了剪贴板，请点一下上传位后按 Ctrl + V', 'error');
             return;
         }
         try {
@@ -993,13 +993,13 @@ inquiryEls.goodsRows?.addEventListener('contextmenu', event => {
                 }
             }
             if (!files.length) {
-                showSalesToast('剪贴板里没有图片');
+                showSalesToast('剪贴板里没有图片', 'error');
                 return;
             }
             appendImageFiles(good, files);
         } catch {
             // 多数是没点「允许」或权限被拒
-            showSalesToast('未获得剪贴板权限，请点一下上传位后按 Ctrl + V');
+            showSalesToast('未获得剪贴板权限，请点一下上传位后按 Ctrl + V', 'error');
         }
     });
     document.body.appendChild(pasteMenuEl);
@@ -1176,7 +1176,7 @@ async function copyAddress(text) {
             document.body.removeChild(ta);
             showSalesToast('已复制到剪贴板', 'success');
         } catch {
-            showSalesToast('复制失败，请手动复制');
+            showSalesToast('复制失败，请手动复制', 'error');
         }
     }
 }

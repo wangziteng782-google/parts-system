@@ -94,9 +94,9 @@
         el.tableState.classList.add("hidden");
     }
 
-    function showToast(message) {
+    function showToast(message, type = "success") {
         el.toast.textContent = message;
-        el.toast.classList.add("show");
+        el.toast.className = `toast ${type} show`;
         window.setTimeout(() => el.toast.classList.remove("show"), 2200);
     }
 
@@ -179,7 +179,7 @@
         } catch (error) {
             el.body.innerHTML = "";
             setTableState(error.message || "日志加载失败", "!");
-            showToast(error.message || "日志加载失败");
+            showToast(error.message || "日志加载失败", "error");
         } finally {
             state.loading = false;
         }
@@ -198,7 +198,7 @@
                 el.user.value = String(data.current_user_id);
             }
         } catch (error) {
-            showToast(error.message);
+            showToast(error.message, "error");
         }
     }
 

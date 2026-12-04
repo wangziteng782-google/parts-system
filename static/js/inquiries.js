@@ -51,9 +51,9 @@
         return `<div class="product-thumb"><img src="${escapeHtml(url)}" alt="" onerror="this.parentElement.innerHTML='▧'"></div>`;
     }
 
-    function showToast(message) {
+    function showToast(message, type = 'success') {
         el.toast.textContent = message;
-        el.toast.classList.add('show');
+        el.toast.className = `toast ${type} show`;
         window.setTimeout(() => el.toast.classList.remove('show'), 2200);
     }
 
@@ -169,7 +169,7 @@
         } catch (error) {
             el.body.innerHTML = '';
             setState(error.message || '询价记录加载失败', '!');
-            showToast(error.message || '询价记录加载失败');
+            showToast(error.message || '询价记录加载失败', 'error');
         } finally {
             state.loading = false;
         }
@@ -189,10 +189,10 @@
                     reason,
                 }),
             });
-            showToast(data.message || '操作成功');
+            showToast(data.message || '操作成功', 'success');
             loadInquiries();
         } catch (error) {
-            showToast(error.message || '操作失败');
+            showToast(error.message || '操作失败', 'error');
             button.disabled = false;
         }
     }
@@ -204,10 +204,10 @@
                 method: 'PATCH',
                 body: JSON.stringify({status}),
             });
-            showToast('反馈状态已更新');
+            showToast('反馈状态已更新', 'success');
             loadInquiries();
         } catch (error) {
-            showToast(error.message || '操作失败');
+            showToast(error.message || '操作失败', 'error');
             button.disabled = false;
         }
     }

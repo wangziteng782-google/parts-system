@@ -170,7 +170,8 @@ function showSalesToast(message, type = '') {
     salesEls.toast.className = `sales-toast show ${type}`.trim();
     clearTimeout(showSalesToast.timer);
     showSalesToast.timer = setTimeout(() => {
-        salesEls.toast.className = 'sales-toast';
+        // 只收起显示状态，保留 success/error：淡出动画期间图标不能变回默认灰叹号
+        salesEls.toast.classList.remove('show');
     }, 2600);
 }
 
