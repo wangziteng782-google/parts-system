@@ -33,6 +33,9 @@ const inquiryState = {
     // 缺规格走采购，普通配件询价走工具箱
     goodsSource: '',
     missSpec: false,
+    // 详情页点选的价格档位与金额，没点选就两个价格字段都不带
+    priceType: '',
+    priceAmount: '',
     client: null,
     clients: [],
     clientPage: 1,
@@ -195,6 +198,8 @@ async function openInquiry(sourceItem = null, options = {}) {
     inquiryState.goodsSource = String(options.goodsSource || '').trim();
     inquiryState.missSpec = Boolean(options.missSpec);
     inquiryState.invoiceHint = options.invoiceHint || null;
+    inquiryState.priceType = String(options.priceType || '').trim();
+    inquiryState.priceAmount = detailValue(options.priceAmount);
     inquiryState.client = null;
     inquiryState.goods = [];
     inquiryState.chatType = '主';
@@ -234,15 +239,28 @@ function salesSearchKeyword() {
     return document.getElementById('salesSearchInput')?.value?.trim() || salesState.keyword || '';
 }
 
-// 同一个配件库商品 + 同一规格组合重复加入没有意义
-function isGoodsDuplicate(prefill) {
+// 同一个配件库商品 + 同一规格组合重复加入没有意义，返回已有行以便按需更新点选价格
+function findDuplicateGood(prefill) {
     const partId = Number(prefill?.partId) || 0;
-    if (!partId) return false;
+    if (!partId) return null;
     const groupId = String(prefill?.variantGroupId || '');
-    const exists = inquiryState.goods.some(good =>
-        Number(good.partId) === partId && String(good.variantGroupId || '') === groupId);
-    if (exists) showSalesToast('该商品已在询价单中', 'error');
-    return exists;
+    return inquiryState.goods.find(good =>
+        Number(good.partId) === partId && String(good.variantGroupId || '') === groupId) || null;
+}
+
+// 草稿里已有该商品：只同步这次点选的价格和发票，不动用户手填的其它字段
+function applyPickedPriceToGood(good, prefill) {
+    if (!inquiryState.priceType || !detailValue(inquiryState.priceAmount)) return false;
+    const amount = detailValue(inquiryState.priceAmount);
+    if (inquiryState.priceType === 'no_tax') {
+        good.goods_price = amount;
+        good.goods_price_tax = '';
+    } else {
+        good.goods_price = '';
+        good.goods_price_tax = amount;
+    }
+    good.invoice = prefill.invoice;
+    return true;
 }
 
 // 回到已有草稿：不重选客户、不重置已填内容，只把这次选的商品追加一行
@@ -252,6 +270,8 @@ async function resumeInquiry(sourceItem = null, options = {}) {
     inquiryState.goodsSource = String(options.goodsSource || '').trim();
     inquiryState.missSpec = Boolean(options.missSpec);
     inquiryState.invoiceHint = options.invoiceHint || null;
+    inquiryState.priceType = String(options.priceType || '').trim();
+    inquiryState.priceAmount = detailValue(options.priceAmount);
     // 只有从表单点「增加商品」出来的，回程才补一行；单纯再点开表单不加空行
     const picking = inquiryState.pickingGoods;
     inquiryState.pickingGoods = false;
@@ -261,7 +281,16 @@ async function resumeInquiry(sourceItem = null, options = {}) {
     syncInquiryEntryLabel();
     if (sourceItem) {
         const prefill = goodsPrefill(sourceItem);
-        if (isGoodsDuplicate(prefill)) return;
+        const duplicate = findDuplicateGood(prefill);
+        if (duplicate) {
+            if (applyPickedPriceToGood(duplicate, prefill)) {
+                renderGoodsRows();
+                showSalesToast('该商品已在询价单中，已按当前点选价格更新', 'success');
+            } else {
+                showSalesToast('该商品已在询价单中', 'error');
+            }
+            return;
+        }
         addGoodsRow(prefill);
         return;
     }
@@ -315,11 +344,13 @@ function hideDraftBar() {
     document.getElementById('salesInquiryDraftBar')?.classList.remove('show');
 }
 
-// 有草稿时两个询价入口都改成「加入询价单」，别让人以为是新建一单
+// 有草稿时各询价入口都改成「加入询价单」，别让人以为是新建一单
 function syncInquiryEntryLabel() {
     const drafting = inquiryState.drafting && inquiryState.client;
     const detailText = document.getElementById('salesDetailInquiryButtonText');
     if (detailText) detailText.textContent = drafting ? '加入询价单' : '一键询价';
+    const specText = document.getElementById('salesDetailSpecCreateText');
+    if (specText) specText.textContent = drafting ? '加入询价单' : '一键询价';
     const entryText = document.getElementById('salesInquiryEntryText');
     if (entryText) {
         entryText.textContent = drafting
@@ -457,10 +488,10 @@ function goodsPrefill(item) {
     const model = detailValue(item.model);
     // 缺规格时把选中的规格组合当型号传，价格留空让采购报
     const specText = String(inquiryState.specText || '').trim();
-    // 价格仍按原来展示价带入，一键询价带的是发票类型，不是价格
-    const price = detailValue(item.display_price) || detailValue(item.display_price_min);
-    const priceTax = detailValue(item.special_price);
     const remark = detailValue(item.remark);
+    // 只按详情页点选的档位带价：不含票进售价，含专票/普票进含税售价；没点选两个都留空
+    const pickedType = inquiryState.priceType;
+    const pickedAmount = detailValue(inquiryState.priceAmount);
     if (name) prefill.goods_name = name;
     if (specText) {
         prefill.goods_spec = specText;
@@ -468,17 +499,22 @@ function goodsPrefill(item) {
             + (remark ? `；${remark}` : '');
     } else {
         if (model) prefill.goods_spec = model;
-        if (price) prefill.goods_price = price;
-        if (priceTax) prefill.goods_price_tax = priceTax;
+        if (pickedAmount && pickedType === 'no_tax') prefill.goods_price = pickedAmount;
+        if (pickedAmount && (pickedType === 'special' || pickedType === 'general')) {
+            prefill.goods_price_tax = pickedAmount;
+        }
         if (remark) prefill.goods_describe = remark;
     }
-    // 按选中组合有哪些票预选发票类型：专票优先，其次普票，都没有就是不要票
+    // 点选了价格就按档位定发票类型；没点选才按当前组合有哪些票推断
     // 选完客户到真正生成行之间 state 可能被别处重置，这里再兜底取一次当前组合
     const hint = inquiryState.invoiceHint || window.activeSalesVariantInvoiceHint || {
         special_invoice_price: document.getElementById('salesDetailSpecialPrice')?.textContent,
         general_invoice_price: document.getElementById('salesDetailGeneralPrice')?.textContent,
     };
-    if (hint) {
+    if (pickedType === 'no_tax') prefill.invoice = 2;
+    else if (pickedType === 'special') prefill.invoice = 1;
+    else if (pickedType === 'general') prefill.invoice = 0;
+    else if (hint) {
         const hasSpecial = hint.special_invoice_available === true
             || hasPositiveAmount(hint.special_invoice_price);
         const hasGeneral = hint.general_invoice_available === true
@@ -1388,9 +1424,13 @@ async function submitInquiry() {
 /* ---------------- 事件 ---------------- */
 
 inquiryEls.entry?.addEventListener('click', () => openInquiry());
-// 配件库详情页脚的一键询价：带上当前商品和选中组合的发票类型
+// 配件库详情页脚的一键询价：带上当前商品、发票提示和点选的价格档位
 document.getElementById('salesDetailInquiryButton')?.addEventListener('click', () =>
-    openInquiry(activeSalesDetailItem, {invoiceHint: window.activeSalesVariantInvoiceHint}));
+    openInquiry(activeSalesDetailItem, {
+        invoiceHint: window.activeSalesVariantInvoiceHint,
+        priceType: activeSalesSelectedPriceType,
+        priceAmount: currentSalesPriceValue(activeSalesSelectedPriceType),
+    }));
 // 关掉询价表单回到选择客户，只有选择客户上的叉才整段退出
 inquiryEls.close?.addEventListener('click', backToClientPicker);
 inquiryEls.cancel?.addEventListener('click', backToClientPicker);

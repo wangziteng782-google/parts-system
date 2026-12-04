@@ -73,6 +73,8 @@ let activeSalesVariantLoaded = false;
 let activeSalesSpecState = 'incomplete';
 // 规格组合多、默认选中容易误导销售的商品，只在这些商品上关闭默认选中
 const SALES_NO_DEFAULT_VARIANT_IDS = [7492];
+// 详情页点选的价格档位：no_tax / special / general，空串表示没点选
+let activeSalesSelectedPriceType = '';
 
 function escapeSalesHtml(value) {
     return String(value ?? '')
@@ -695,6 +697,11 @@ function applySalesSpecSelection(forcedEntry = null) {
     activeSalesVariantGroupId = usable ? String(entry.variant_group_id) : '';
     // 一键询价要根据当前组合有哪些票预选发票类型，专票/普票/没票由这一条报价判断
     window.activeSalesVariantInvoiceHint = usable ? quote : null;
+    // 换了规格后原来点的那档没价了，就当没点选，别把旧价带进询价
+    if (activeSalesSelectedPriceType && !currentSalesPriceValue(activeSalesSelectedPriceType)) {
+        activeSalesSelectedPriceType = '';
+    }
+    syncSalesPriceSelection();
     activeSalesSpecState = !complete ? 'incomplete' : (usable ? 'matched' : 'missing');
 
     salesEls.detailPartsPriceContent.innerHTML = renderSalesVariantPrices(activeSalesVariantPool);
@@ -738,6 +745,43 @@ function syncSalesDetailInquiryButton() {
 
 let activeSalesDetailImages = [];
 let activeSalesDetailImageIndex = 0;
+
+// 当前已选规格的报价优先；有规格但没选中组合时界面价格是空的，不回落商品主表价
+function currentSalesPriceValue(type) {
+    const quote = window.activeSalesVariantInvoiceHint;
+    const item = (activeSalesVariantLoaded && activeSalesVariantPool.length)
+        ? null : activeSalesDetailItem;
+    if (type === 'no_tax') {
+        return detailValue(quote?.no_tax_price)
+            || (item ? detailValue(item.no_tax_price) || detailValue(item.display_price) : '');
+    }
+    if (type === 'special') {
+        return detailValue(quote?.special_invoice_price)
+            || (item ? detailValue(item.special_price) : '');
+    }
+    if (type === 'general') {
+        return detailValue(quote?.general_invoice_price)
+            || (item ? detailValue(item.general_price) : '');
+    }
+    return '';
+}
+
+function syncSalesPriceSelection() {
+    document.querySelector('.sales-detail-price-main')
+        ?.classList.toggle('is-picked', activeSalesSelectedPriceType === 'no_tax');
+    document.getElementById('salesDetailSpecialWrap')
+        ?.classList.toggle('is-picked', activeSalesSelectedPriceType === 'special');
+    document.getElementById('salesDetailGeneralWrap')
+        ?.classList.toggle('is-picked', activeSalesSelectedPriceType === 'general');
+}
+
+// 点价格档位选中，再点一次取消；空档位不能选
+function selectSalesPriceType(type) {
+    if (salesView.isPortal || !['no_tax', 'special', 'general'].includes(type)) return;
+    if (!currentSalesPriceValue(type)) return;
+    activeSalesSelectedPriceType = activeSalesSelectedPriceType === type ? '' : type;
+    syncSalesPriceSelection();
+}
 
 // 价格盒：不含票价用大字，含专票、含普票跟在后面
 // showAll（配件库来源）：固定展示三种价格，缺的留「—」，不再用含票价兜底主价
@@ -941,6 +985,8 @@ function openSalesProductDetail(index) {
     activeSalesVariantGroupId = '';
     activeSalesSpecState = 'incomplete';
     activeSalesVariantLoaded = false;
+    activeSalesSelectedPriceType = '';
+    syncSalesPriceSelection();
     syncSalesDetailInquiryButton();
     setSalesDetailText('salesDetailTitle', source === 'inquiry' ? '询价商品详情' : '配件商品详情');
     setSalesDetailText('salesDetailName', item.product_name);
@@ -1018,6 +1064,8 @@ function closeSalesProductDetail() {
     activeSalesVariantGroupId = '';
     activeSalesSpecState = 'incomplete';
     activeSalesVariantLoaded = false;
+    activeSalesSelectedPriceType = '';
+    syncSalesPriceSelection();
     document.getElementById('salesDetailImage').onclick = null;
     salesEls.detailOverlay.classList.remove('show');
     salesEls.detailOverlay.setAttribute('aria-hidden', 'true');
@@ -1227,6 +1275,15 @@ function closeSalesImagePreview() {
 }
 
 function bindSalesEvents() {
+    // 价格档位点选：门户只读，不挂询价相关事件
+    if (!salesView.isPortal) {
+        document.querySelector('.sales-detail-price-main')
+            ?.addEventListener('click', () => selectSalesPriceType('no_tax'));
+        document.getElementById('salesDetailSpecialWrap')
+            ?.addEventListener('click', () => selectSalesPriceType('special'));
+        document.getElementById('salesDetailGeneralWrap')
+            ?.addEventListener('click', () => selectSalesPriceType('general'));
+    }
     // 大图预览：滚轮/双击缩放，放大后可按住拖拽移动
     const previewImg = salesEls.previewImage;
     if (previewImg) {
