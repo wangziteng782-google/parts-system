@@ -486,19 +486,19 @@ function goodsPrefill(item) {
     const prefill = {};
     const name = detailValue(item.product_name);
     const model = detailValue(item.model);
-    // 缺规格时把选中的规格组合当型号传，价格留空让采购报
+    // 规格型号始终取配件库型号；缺规格时选中的规格组合只写进描述，价格留空让采购报
     const specText = String(inquiryState.specText || '').trim();
     const remark = detailValue(item.remark);
     // 只按详情页点选的档位带价：不含票进售价，含专票/普票进含税售价；没点选两个都留空
     const pickedType = inquiryState.priceType;
     const pickedAmount = detailValue(inquiryState.priceAmount);
     if (name) prefill.goods_name = name;
+    if (model) prefill.goods_spec = model;
+    else if (specText) prefill.goods_spec = specText;
     if (specText) {
-        prefill.goods_spec = specText;
         prefill.goods_describe = `配件库无此规格组合（${specText}），请采购确认货期与价格`
             + (remark ? `；${remark}` : '');
     } else {
-        if (model) prefill.goods_spec = model;
         if (pickedAmount && pickedType === 'no_tax') prefill.goods_price = pickedAmount;
         if (pickedAmount && (pickedType === 'special' || pickedType === 'general')) {
             prefill.goods_price_tax = pickedAmount;
