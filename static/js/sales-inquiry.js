@@ -489,6 +489,14 @@ function goodsPrefill(item) {
     // 规格型号始终取配件库型号；缺规格时选中的规格组合只写进描述，价格留空让采购报
     const specText = String(inquiryState.specText || '').trim();
     const remark = detailValue(item.remark);
+    // 配件信息里的发货地取自选中 SKU 的报价行，带到 OA 表单的发货仓库；
+    // 缺规格入口没命中组合时回落到同商品其它报价行
+    const anyQuote = typeof activeSalesVariantQuotes !== 'undefined'
+        ? activeSalesVariantQuotes.find(row => detailValue(row?.shipping_origin)) : null;
+    const shippingOrigin = detailValue(window.activeSalesVariantInvoiceHint?.shipping_origin)
+        || detailValue(item.shipping_origin)
+        || detailValue(anyQuote?.shipping_origin);
+    if (shippingOrigin) prefill.warehouse = shippingOrigin;
     // 只按详情页点选的档位带价：不含票进售价，含专票/普票进含税售价；没点选两个都留空
     const pickedType = inquiryState.priceType;
     const pickedAmount = detailValue(inquiryState.priceAmount);
@@ -579,7 +587,7 @@ function addGoodsRow(prefill = {}) {
         is_free: 0,
         is_goods_price_fee: 0,
         goods_weight: '',
-        warehouse: '',
+        warehouse: prefill.warehouse || '',
         goods_describe: prefill.goods_describe || '',
         address: '',
         post_fee_describe: '',
