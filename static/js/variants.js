@@ -1306,7 +1306,7 @@
             const rows = combinations.map(combo => {
                 const valueMap = Object.fromEntries((combo.specs || []).map(item => [
                     item.name,
-                    item.is_active === false ? `${item.value}（已删除）` : item.value,
+                    item.value,
                 ]));
                 const prices = combo.prices || [];
                 const suppliers = prices.map(item => item.supplier || '未命名供应商').join(' / ');
@@ -1318,9 +1318,7 @@
                 const configured = prices.length > 0;
                 const rowClass = combo.is_discontinued
                     ? 'combination-discontinued'
-                    : (combo.is_active === false
-                        ? 'combination-history'
-                        : (configured ? 'combination-configured' : 'combination-pending'));
+                    : (configured ? 'combination-configured' : 'combination-pending');
                 return `<tr class="${rowClass}">
                     ${specNames.map(name => `<td class="combination-spec-value">${escapeHtml(
                         valueMap[name] || '-'
@@ -1518,13 +1516,17 @@
             renderPendingSpecTags();
         }
         async function removeSpecValue(specId, specName) {
-            if (!confirm(`确定从规格配置中删除这个规格值吗？\n\n已经形成的组合、供应商和价格会继续保留在下方组合列表中，并标记为“已删除规格”。`)) return;
+            if (!confirm(`确定删除这个规格值吗？\n\n包含该规格值的组合会从列表里隐藏，供应商报价保留在库里，需要时可以恢复。`)) return;
             try {
                 const res = await fetch(`/api/products/${currentProductId}/variant-specs/${specId}`, {method:'DELETE'});
                 const result = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(result.detail || '删除失败');
                 await loadVariantManager();
-                showToast(`规格值已删除，已保留 ${result.preserved_groups || 0} 个组合和 ${result.preserved_prices || 0} 条供应商报价`,'success');
+                // goods 工作台也要重绘：组合少了，卡片要跟着消失
+                if (typeof window.refreshWorkbenchAfterSpecChange === 'function') {
+                    await window.refreshWorkbenchAfterSpecChange();
+                }
+                showToast(`规格值已删除，隐藏 ${result.hidden_groups || 0} 个组合，保留了 ${result.kept_prices || 0} 条供应商报价`,'success');
             } catch (error) {
                 showToast(`删除失败：${error.message}`,'error');
             }

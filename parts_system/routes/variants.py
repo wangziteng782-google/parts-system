@@ -856,6 +856,10 @@ def get_variant_combinations(product_id: int):
 
         combinations = []
         for group_id, links in groups.items():
+            # 含已删规格值的组合整组隐藏。报价还留在库里，只是前端看不到；
+            # 想恢复就把 product_variant_specs.is_active 改回 1。
+            if any(not bool(link['is_active']) for link in links):
+                continue
             prices = prices_by_group.get(group_id, [])
             combinations.append({
                 'variant_group_id': group_id,
@@ -864,14 +868,13 @@ def get_variant_combinations(product_id: int):
                         'id': link['spec_id'],
                         'name': link['spec_name'],
                         'value': link['spec_value'],
-                        'is_active': bool(link['is_active']),
+                        'is_active': True,
                     }
                     for link in links
                 ],
                 'prices': prices,
                 'is_configured': bool(prices),
-                # 只要还有一个有效规格值，组合就不是历史项（已删规格维度前端已隐藏）
-                'is_active': any(bool(link['is_active']) for link in links),
+                'is_active': True,
                 'is_discontinued': any(bool(link.get('is_discontinued')) for link in links),
                 '_first_link_id': min(link.get('id', 0) or 0 for link in links),
             })
@@ -1221,7 +1224,12 @@ async def save_variant_price(product_id: int, req: VariantPriceRequest, backgrou
 
 @app.delete("/api/products/{product_id}/variant-specs/{spec_id}")
 async def delete_variant_spec(product_id: int, spec_id: int):
-    """停用规格值；保留所有历史组合、组合ID及供应商报价。"""
+    """删除规格值：只标记停用，组合和供应商报价一律保留。
+
+    页面侧（get_variant_combinations）会把含停用规格值的组合隐藏掉，
+    所以用户看到的效果就是「删了、消失了」，但报价数据还在库里，
+    要恢复把 is_active 改回 1 就行。
+    """
     conn = get_db()
     try:
         cur = conn.cursor()
@@ -1238,6 +1246,12 @@ async def delete_variant_spec(product_id: int, spec_id: int):
         if not spec.get('is_active', 1):
             raise HTTPException(status_code=409, detail="该规格值已经删除")
 
+        # 只标记停用，不动物价表：报价是最贵的资产，删了就找不回来
+        cur.execute(
+            "UPDATE product_variant_specs SET is_active=0 WHERE id=%s AND part_id=%s",
+            (spec_id, product_id),
+        )
+        # 顺便统计一下被隐藏的组合和报价，写进日志方便回溯
         cur.execute(
             """SELECT COUNT(DISTINCT links.variant_group_id) AS group_count,
                       COUNT(DISTINCT prices.id) AS price_count
@@ -1248,32 +1262,30 @@ async def delete_variant_spec(product_id: int, spec_id: int):
                WHERE links.part_id=%s AND links.spec_id=%s""",
             (product_id, spec_id),
         )
-        preserved = cur.fetchone()
-        cur.execute(
-            """UPDATE product_variant_specs
-               SET is_active=0
-               WHERE id=%s AND part_id=%s""",
-            (spec_id, product_id),
-        )
+        hidden = cur.fetchone()
         write_operation_log(
             cur,
             part_id=product_id,
             operation_type="DELETE",
             module_code="SPEC",
-            detail=f"删除规格：{spec['spec_name']}={spec['spec_value']}（历史组合和价格保留）",
+            detail=(
+                f"删除规格：{spec['spec_name']}={spec['spec_value']}；"
+                f"已隐藏组合 {hidden['group_count']} 个、保留供应商报价 {hidden['price_count']} 条"
+            ),
         )
         cur.execute("UPDATE parts SET update_time_2=CURRENT_TIMESTAMP WHERE id=%s", (product_id,))
         conn.commit()
         logger.info(
-            f"[规格值停用] 完成 | product_id={product_id}, spec_id={spec_id}, "
+            f"[规格值删除] 完成 | product_id={product_id}, spec_id={spec_id}, "
             f"name={spec['spec_name']}, value={spec['spec_value']}, "
-            f"preserved_groups={preserved['group_count']}, "
-            f"preserved_prices={preserved['price_count']}"
+            f"hidden_groups={hidden['group_count']}, kept_prices={hidden['price_count']}"
         )
         return {
-            'message': '规格值已从配置中删除，历史组合和供应商报价已保留',
-            'preserved_groups': preserved['group_count'],
-            'preserved_prices': preserved['price_count'],
+            'message': '规格值已删除，相关组合不再显示（供应商报价保留）',
+            'deleted_groups': hidden['group_count'],
+            'deleted_prices': 0,
+            'hidden_groups': hidden['group_count'],
+            'kept_prices': hidden['price_count'],
         }
     except HTTPException:
         conn.rollback()
