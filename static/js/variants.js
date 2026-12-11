@@ -1516,17 +1516,23 @@
             renderPendingSpecTags();
         }
         async function removeSpecValue(specId, specName) {
-            if (!confirm(`确定删除这个规格值吗？\n\n包含该规格值的组合会从列表里隐藏，供应商报价保留在库里，需要时可以恢复。`)) return;
+            if (!confirm(`确定删除这个规格值吗？\n\n该规格值会从组合里摘掉，组合和供应商报价都保留。`)) return;
             try {
                 const res = await fetch(`/api/products/${currentProductId}/variant-specs/${specId}`, {method:'DELETE'});
                 const result = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(result.detail || '删除失败');
                 await loadVariantManager();
-                // goods 工作台也要重绘：组合少了，卡片要跟着消失
+                // goods 工作台也要重绘：组合的规格维度变了，卡片要跟着更新
                 if (typeof window.refreshWorkbenchAfterSpecChange === 'function') {
                     await window.refreshWorkbenchAfterSpecChange();
                 }
-                showToast(`规格值已删除，隐藏 ${result.hidden_groups || 0} 个组合，保留了 ${result.kept_prices || 0} 条供应商报价`,'success');
+                const hidden = result.hidden_groups || 0;
+                showToast(
+                    hidden
+                        ? `规格值已删除，${hidden} 个组合因为没有任何规格值而消失，保留了 ${result.kept_prices || 0} 条供应商报价`
+                        : `规格值已删除，该维度已从组合中摘掉，保留了 ${result.kept_prices || 0} 条供应商报价`,
+                    'success'
+                );
             } catch (error) {
                 showToast(`删除失败：${error.message}`,'error');
             }

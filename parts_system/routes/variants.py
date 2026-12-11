@@ -821,7 +821,7 @@ def get_variant_prices(product_id: int):
             """SELECT link.variant_group_id, spec.spec_name, spec.spec_value
                FROM product_variant_group_specs link
                JOIN product_variant_specs spec ON spec.id = link.spec_id
-               WHERE link.part_id=%s
+               WHERE link.part_id=%s AND spec.is_active=1
                ORDER BY link.sort_order,link.id""",
             (product_id,)
         )
@@ -856,9 +856,10 @@ def get_variant_combinations(product_id: int):
 
         combinations = []
         for group_id, links in groups.items():
-            # 含已删规格值的组合整组隐藏。报价还留在库里，只是前端看不到；
-            # 想恢复就把 product_variant_specs.is_active 改回 1。
-            if any(not bool(link['is_active']) for link in links):
+            # 已删规格值只在展示层摘掉，组合和报价都保留：
+            # 删掉「颜色=蓝色」只是这个维度不再参与展示，报价仍然挂在本组合上。
+            active_links = [link for link in links if bool(link['is_active'])]
+            if not active_links:
                 continue
             prices = prices_by_group.get(group_id, [])
             combinations.append({
@@ -870,7 +871,7 @@ def get_variant_combinations(product_id: int):
                         'value': link['spec_value'],
                         'is_active': True,
                     }
-                    for link in links
+                    for link in active_links
                 ],
                 'prices': prices,
                 'is_configured': bool(prices),
@@ -918,7 +919,11 @@ async def resolve_variant_group(product_id: int, req: VariantGroupRequest):
                 raise HTTPException(status_code=400, detail=f"规格值不存在: {name}={value}")
             selected_ids.append(row['id'])
         cur.execute(
-            "SELECT variant_group_id,spec_id FROM product_variant_group_specs WHERE part_id=%s ORDER BY variant_group_id,spec_id",
+            """SELECT link.variant_group_id, link.spec_id
+               FROM product_variant_group_specs link
+               JOIN product_variant_specs spec ON spec.id=link.spec_id
+               WHERE link.part_id=%s AND spec.is_active=1
+               ORDER BY link.variant_group_id, link.spec_id""",
             (product_id,)
         )
         groups = {}
@@ -1226,8 +1231,9 @@ async def save_variant_price(product_id: int, req: VariantPriceRequest, backgrou
 async def delete_variant_spec(product_id: int, spec_id: int):
     """删除规格值：只标记停用，组合和供应商报价一律保留。
 
-    页面侧（get_variant_combinations）会把含停用规格值的组合隐藏掉，
-    所以用户看到的效果就是「删了、消失了」，但报价数据还在库里，
+    页面侧（get_variant_combinations）只是把这个维度从展示里摘掉，
+    组合本身还在、报价还挂在原 variant_group_id 上，所以报价不会丢。
+    规格名（spec_name）不参与删除，只要同名的其它规格值还在就继续显示。
     要恢复把 is_active 改回 1 就行。
     """
     conn = get_db()
@@ -1251,18 +1257,30 @@ async def delete_variant_spec(product_id: int, spec_id: int):
             "UPDATE product_variant_specs SET is_active=0 WHERE id=%s AND part_id=%s",
             (spec_id, product_id),
         )
-        # 顺便统计一下被隐藏的组合和报价，写进日志方便回溯
+        # 统计影响面：该规格值所在的组合数、这些组合里的报价数，
+        # 以及只有这一个有效规格值、删掉后会整个消失的组合数
         cur.execute(
-            """SELECT COUNT(DISTINCT links.variant_group_id) AS group_count,
+            """SELECT links.variant_group_id,
+                      SUM(spec.is_active=1) AS active_count,
                       COUNT(DISTINCT prices.id) AS price_count
                FROM product_variant_group_specs links
+               JOIN product_variant_specs spec ON spec.id=links.spec_id
                LEFT JOIN product_variant_prices prices
                  ON prices.part_id=links.part_id
                 AND prices.variant_group_id=links.variant_group_id
-               WHERE links.part_id=%s AND links.spec_id=%s""",
-            (product_id, spec_id),
+               WHERE links.part_id=%s
+                 AND links.variant_group_id IN (
+                     SELECT variant_group_id FROM product_variant_group_specs
+                      WHERE part_id=%s AND spec_id=%s
+                 )
+               GROUP BY links.variant_group_id""",
+            (product_id, product_id, spec_id),
         )
-        hidden = cur.fetchone()
+        affected = cur.fetchall()
+        touched_groups = len(affected)
+        kept_prices = sum(int(row['price_count'] or 0) for row in affected)
+        # 删掉后该组没有任何有效规格值，才会整组消失
+        hidden = sum(1 for row in affected if int(row['active_count'] or 0) <= 1)
         write_operation_log(
             cur,
             part_id=product_id,
@@ -1270,7 +1288,7 @@ async def delete_variant_spec(product_id: int, spec_id: int):
             module_code="SPEC",
             detail=(
                 f"删除规格：{spec['spec_name']}={spec['spec_value']}；"
-                f"已隐藏组合 {hidden['group_count']} 个、保留供应商报价 {hidden['price_count']} 条"
+                f"已从 {touched_groups} 个组合中摘掉该维度、保留供应商报价 {kept_prices} 条"
             ),
         )
         cur.execute("UPDATE parts SET update_time_2=CURRENT_TIMESTAMP WHERE id=%s", (product_id,))
@@ -1278,14 +1296,15 @@ async def delete_variant_spec(product_id: int, spec_id: int):
         logger.info(
             f"[规格值删除] 完成 | product_id={product_id}, spec_id={spec_id}, "
             f"name={spec['spec_name']}, value={spec['spec_value']}, "
-            f"hidden_groups={hidden['group_count']}, kept_prices={hidden['price_count']}"
+            f"touched_groups={touched_groups}, hidden_groups={hidden}, kept_prices={kept_prices}"
         )
         return {
-            'message': '规格值已删除，相关组合不再显示（供应商报价保留）',
-            'deleted_groups': hidden['group_count'],
+            'message': '规格值已删除，组合与供应商报价保留',
+            'deleted_groups': 0,
             'deleted_prices': 0,
-            'hidden_groups': hidden['group_count'],
-            'kept_prices': hidden['price_count'],
+            'hidden_groups': hidden,
+            'touched_groups': touched_groups,
+            'kept_prices': kept_prices,
         }
     except HTTPException:
         conn.rollback()
