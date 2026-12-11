@@ -1231,8 +1231,9 @@ async def save_variant_price(product_id: int, req: VariantPriceRequest, backgrou
 async def delete_variant_spec(product_id: int, spec_id: int):
     """删除规格值：只标记停用，组合和供应商报价一律保留。
 
-    页面侧（get_variant_combinations）只是把这个维度从展示里摘掉，
-    组合本身还在、报价还挂在原 variant_group_id 上，所以报价不会丢。
+    组合按有没有报价分开处理：
+    - 没报价的组合就是笛卡尔积派生的空壳，直接删掉（以后重新加回规格值会再生成）；
+    - 有报价的组合只摘掉这个维度，留下其它维度，报价仍挂在原 variant_group_id 上。
     规格名（spec_name）不参与删除，只要同名的其它规格值还在就继续显示。
     要恢复把 is_active 改回 1 就行。
     """
@@ -1279,8 +1280,43 @@ async def delete_variant_spec(product_id: int, spec_id: int):
         affected = cur.fetchall()
         touched_groups = len(affected)
         kept_prices = sum(int(row['price_count'] or 0) for row in affected)
-        # 删掉后该组没有任何有效规格值，才会整组消失
-        hidden = sum(1 for row in affected if int(row['active_count'] or 0) <= 1)
+
+        # 没报价的空壳组合直接删掉；有报价的留着，只靠读接口摘维度。
+        # 空壳留着会变成少一维的重复行，删一次多一行。
+        empty_group_ids = [row['variant_group_id'] for row in affected
+                           if int(row['price_count'] or 0) == 0]
+        if empty_group_ids:
+            placeholders = ','.join(['%s'] * len(empty_group_ids))
+            cur.execute(
+                f"""DELETE FROM product_variant_group_specs
+                     WHERE part_id=%s AND variant_group_id IN ({placeholders})""",
+                (product_id, *empty_group_ids),
+            )
+        # 删完空壳后，若该组已没有任何有效规格值，也一并清掉；
+        # 但挂着报价的组不能删关联行，否则报价就跟组合断开了。
+        cur.execute(
+            """SELECT links.variant_group_id,
+                      (SELECT COUNT(*) FROM product_variant_prices p
+                        WHERE p.part_id=links.part_id
+                          AND p.variant_group_id=links.variant_group_id) AS price_count
+                 FROM product_variant_group_specs links
+                 JOIN product_variant_specs spec ON spec.id=links.spec_id
+                WHERE links.part_id=%s
+                GROUP BY links.variant_group_id, links.part_id
+               HAVING SUM(spec.is_active=1)=0""",
+            (product_id,),
+        )
+        stranded = [row['variant_group_id'] for row in cur.fetchall()
+                    if int(row['price_count'] or 0) == 0]
+        if stranded:
+            placeholders = ','.join(['%s'] * len(stranded))
+            cur.execute(
+                f"""DELETE FROM product_variant_group_specs
+                     WHERE part_id=%s AND variant_group_id IN ({placeholders})""",
+                (product_id, *stranded),
+            )
+        removed_groups = len(set(empty_group_ids) | set(stranded))
+
         write_operation_log(
             cur,
             part_id=product_id,
@@ -1288,7 +1324,7 @@ async def delete_variant_spec(product_id: int, spec_id: int):
             module_code="SPEC",
             detail=(
                 f"删除规格：{spec['spec_name']}={spec['spec_value']}；"
-                f"已从 {touched_groups} 个组合中摘掉该维度、保留供应商报价 {kept_prices} 条"
+                f"删除空组合 {removed_groups} 个、保留供应商报价 {kept_prices} 条"
             ),
         )
         cur.execute("UPDATE parts SET update_time_2=CURRENT_TIMESTAMP WHERE id=%s", (product_id,))
@@ -1296,13 +1332,14 @@ async def delete_variant_spec(product_id: int, spec_id: int):
         logger.info(
             f"[规格值删除] 完成 | product_id={product_id}, spec_id={spec_id}, "
             f"name={spec['spec_name']}, value={spec['spec_value']}, "
-            f"touched_groups={touched_groups}, hidden_groups={hidden}, kept_prices={kept_prices}"
+            f"touched_groups={touched_groups}, removed_groups={removed_groups}, "
+            f"kept_prices={kept_prices}"
         )
         return {
-            'message': '规格值已删除，组合与供应商报价保留',
-            'deleted_groups': 0,
+            'message': '规格值已删除，相关组合已清理，供应商报价保留',
+            'deleted_groups': removed_groups,
             'deleted_prices': 0,
-            'hidden_groups': hidden,
+            'hidden_groups': 0,
             'touched_groups': touched_groups,
             'kept_prices': kept_prices,
         }

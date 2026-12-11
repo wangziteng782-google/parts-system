@@ -1516,7 +1516,7 @@
             renderPendingSpecTags();
         }
         async function removeSpecValue(specId, specName) {
-            if (!confirm(`确定删除这个规格值吗？\n\n该规格值会从组合里摘掉，组合和供应商报价都保留。`)) return;
+            if (!confirm(`确定删除这个规格值吗？\n\n没报价的空组合会一起删掉，已有供应商报价的会保留。`)) return;
             try {
                 const res = await fetch(`/api/products/${currentProductId}/variant-specs/${specId}`, {method:'DELETE'});
                 const result = await res.json().catch(() => ({}));
@@ -1526,13 +1526,13 @@
                 if (typeof window.refreshWorkbenchAfterSpecChange === 'function') {
                     await window.refreshWorkbenchAfterSpecChange();
                 }
-                const hidden = result.hidden_groups || 0;
-                showToast(
-                    hidden
-                        ? `规格值已删除，${hidden} 个组合因为没有任何规格值而消失，保留了 ${result.kept_prices || 0} 条供应商报价`
-                        : `规格值已删除，该维度已从组合中摘掉，保留了 ${result.kept_prices || 0} 条供应商报价`,
-                    'success'
-                );
+                // 空组合直接删掉，有报价的只摘维度
+                const removed = result.deleted_groups || 0;
+                const kept = result.kept_prices || 0;
+                const parts = ['规格值已删除'];
+                if (removed) parts.push(`清理 ${removed} 个空组合`);
+                if (kept) parts.push(`保留 ${kept} 条供应商报价`);
+                showToast(parts.join('，'), 'success');
             } catch (error) {
                 showToast(`删除失败：${error.message}`,'error');
             }
