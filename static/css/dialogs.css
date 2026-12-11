@@ -478,6 +478,10 @@
         .relation-error { color: var(--danger); }
         .relation-list-empty { color: var(--text-muted); font-size: 12px; }
         .relation-list-item { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; margin-bottom: 4px; background: #f8fafc; border-radius: 4px; }
+        /* 产品名默认可点：常显下划线，hover 变蓝，按下有底色 */
+        .relation-item-name { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: #c0c8d4; }
+        .relation-item-name:hover { color: var(--accent); text-decoration-color: var(--accent); }
+        .relation-item-name:active { background: #e8f0fe; border-radius: 3px; }
         .relation-item-del { color: var(--danger); cursor: pointer; font-size: 12px; flex-shrink: 0; }
         .relation-item-del:hover { text-decoration: underline; }
         .relation-modal .imglib-footer .lib-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
