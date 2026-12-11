@@ -782,6 +782,33 @@ async def update_variant_spec_name(product_id: int, req: VariantSpecNameUpdateRe
         conn.close()
 
 
+def _attach_oa_capability(cur, price_rows):
+    """给价格行挂上供应商开票能力，省得前端逐家再请求一遍。
+
+    读本地快照表 oa_suppliers（只有百来行），一次批量查完。
+    查不到的行保持 None，前端按「没限制」处理。
+    """
+    oa_ids = {row.get('oa_supplier_id') for row in price_rows if row.get('oa_supplier_id')}
+    if not oa_ids:
+        return
+    placeholders = ','.join(['%s'] * len(oa_ids))
+    cur.execute(
+        f"""SELECT oa_supplier_id, is_special_invoice, is_normal_invoice, is_no_invoice
+              FROM oa_suppliers WHERE oa_supplier_id IN ({placeholders})""",
+        tuple(oa_ids),
+    )
+    caps = {
+        row['oa_supplier_id']: {
+            'is_special': bool(row['is_special_invoice']),
+            'is_normal': bool(row['is_normal_invoice']),
+            'is_no_tax': bool(row['is_no_invoice']),
+        }
+        for row in cur.fetchall()
+    }
+    for row in price_rows:
+        row['oa_cap'] = caps.get(row.get('oa_supplier_id'))
+
+
 @app.get("/api/products/{product_id}/variant-prices")
 def get_variant_prices(product_id: int):
     conn = get_db()
@@ -789,6 +816,7 @@ def get_variant_prices(product_id: int):
         cur = conn.cursor()
         cur.execute("SELECT * FROM product_variant_prices WHERE part_id=%s ORDER BY id", (product_id,))
         prices = cur.fetchall()
+        _attach_oa_capability(cur, prices)
         cur.execute(
             """SELECT link.variant_group_id, spec.spec_name, spec.spec_value
                FROM product_variant_group_specs link
@@ -821,8 +849,10 @@ def get_variant_combinations(product_id: int):
             (product_id,),
         )
         prices_by_group = {}
-        for row in cur.fetchall():
+        all_prices = cur.fetchall()
+        for row in all_prices:
             prices_by_group.setdefault(row['variant_group_id'], []).append(row)
+        _attach_oa_capability(cur, all_prices)
 
         combinations = []
         for group_id, links in groups.items():

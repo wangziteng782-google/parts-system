@@ -13,7 +13,7 @@
         specFilters: {},
         newGroups: {},
         imageIndex: 0,
-        oaCap: {},
+        relationsLoaded: null,
     };
     let localSeq = 0;
 
@@ -758,7 +758,6 @@
             html += '<div class="sku-editor-hint">该组合还没有供应商价格行，点「添加供应商」开始配置。</div>';
         }
         // 平铺摘要卡：只读展示各供应商三档报价，点卡片开弹窗编辑
-        const capCache = state.oaCap || {};
         html += '<div class="skv-list">';
         // 销售价单独一张绿卡，跟供应商蓝卡并排；点卡开「销售价维护」弹窗
         // 定价模式=1（采购成本推算销售价）时销售价由系数生成，这里不展示
@@ -776,7 +775,7 @@
         suppliers.forEach(function (row) {
             const key = rowKey(row);
             const dirty = state.dirty[key] ? '<span class="sku-flag changed">已改</span>' : '';
-            const cap = row.oa_supplier_id ? capCache[row.oa_supplier_id] : null;
+            const cap = row.oa_cap || null;
             // 供应商不支持某票种时显示「不支持」，而不是留空
             const tiers = [
                 { key: 'no_tax', label: '不含票单价', field: 'no_tax_price', supported: cap ? cap.is_no_tax : true, money: true },
@@ -830,30 +829,6 @@
         syncGlobals();
         await openSupplierPanel(specsAttr(specs));
         if (typeof addPanelSupplier === 'function') await addPanelSupplier();
-    }
-
-    // 拉取 OA 供应商开票能力，用于把不支持的票种显示成「不支持」
-    async function preloadOaCapability() {
-        const ids = [];
-        state.combos.forEach(function (combo) {
-            (combo.prices || []).forEach(function (row) {
-                const id = row.oa_supplier_id;
-                if (id && !state.oaCap[id] && ids.indexOf(id) < 0) ids.push(id);
-            });
-        });
-        if (!ids.length) return;
-        await Promise.all(ids.map(async function (id) {
-            try {
-                const res = await fetch('/api/oa/suppliers/' + id);
-                if (!res.ok) return;
-                const data = await res.json();
-                state.oaCap[id] = {
-                    is_special: !!data.is_special_invoice,
-                    is_normal: !!data.is_normal_invoice,
-                    is_no_tax: !!data.is_no_invoice,
-                };
-            } catch (e) { /* 取不到就当没有限制 */ }
-        }));
     }
 
     // ===== 规格就地新增（不弹窗，直接在这里录入并写库）=====
@@ -1126,8 +1101,12 @@
                 }
             });
         }
-        // 关联列表只在标签页里渲染，列表容器存在才去拉，避免无谓请求
-        if (main.querySelector('#relationList')) loadRelations(state.productId);
+        // 关联列表只在标签页里渲染，列表容器存在才去拉；
+        // 同一产品只拉一次，点规格/重绘不重复请求（新增/删除关联会重置标记）
+        if (main.querySelector('#relationList') && state.relationsLoaded !== state.productId) {
+            state.relationsLoaded = state.productId;
+            loadRelations(state.productId);
+        }
         // 图片维护方格：复用 images.js 的本地上传 / 图库选择 / 删除 / 拖拽
         if (main.querySelector('#imageGrid') && typeof renderImageGrid === 'function') {
             renderImageGrid(state.product);
@@ -1270,11 +1249,8 @@
             state.newGroups = {};
             state.selectedGroupId = keptGroupId;
             state.imageIndex = 0;
-            state.oaCap = {};
             syncGlobals();
             renderWorkbench();
-            // 开票能力决定卡片上显示报价还是「不支持」，拉完再补一次渲染
-            preloadOaCapability().then(renderWorkbench);
         } catch (error) {
             state.product = null;
             renderWorkbench();
