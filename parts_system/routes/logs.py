@@ -24,11 +24,14 @@ OPERATION_LABELS = {
     "CORRECTED": "已改正",
     "INQUIRY": "产品关联",
 }
+# 价格变动是个独立 Tab，但它不是 operation_type —— 按 module_code=PRICE 过滤
+PRICE_TAB = "PRICE"
 
 MODULE_LABELS = {
     "PRODUCT": "产品信息",
     "SPEC": "规格配置",
     "PRICE": "供应商价格",
+    "PRICE_CHANGE": "价格变动",
     "IMAGE": "图片资料",
     "CLASSIFICATION": "产品分类",
     "WORKFLOW": "完成标记",
@@ -49,7 +52,7 @@ def _normalize_operation(value: Optional[str]) -> Optional[str]:
     if not value:
         return None
     normalized = value.strip().upper()
-    if normalized not in OPERATION_LABELS:
+    if normalized != PRICE_TAB and normalized not in OPERATION_LABELS:
         raise HTTPException(status_code=400, detail="不支持的操作类型")
     return normalized
 
@@ -61,6 +64,7 @@ def _build_where(
     start_date: Optional[date],
     end_date: Optional[date],
     operation_type: Optional[str] = None,
+    direction: Optional[str] = None,
 ):
     clauses = ["1=1"]
     params = []
@@ -93,6 +97,13 @@ def _build_where(
     if operation_type:
         clauses.append("l.operation_type = %s")
         params.append(operation_type)
+    # 涨跌方向：降价记录含 ↓，涨价记录含 ↑（同一档位只可能是一个方向）
+    if direction == "DOWN":
+        clauses.append("l.detail LIKE %s")
+        params.append("%↓%")
+    elif direction == "UP":
+        clauses.append("l.detail LIKE %s")
+        params.append("%↑%")
 
     return " AND ".join(clauses), params
 
@@ -193,12 +204,23 @@ async def list_logs(
     operation: Optional[str] = None,
     user_id: Optional[int] = None,
     module: Optional[str] = None,
+    direction: Optional[str] = None,
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ):
     operation_type = _normalize_operation(operation)
+    # 价格变动 Tab：只看真有涨跌的记录（module_code=PRICE_CHANGE），逐条展示不折叠
+    is_price_tab = operation_type == PRICE_TAB
+    if is_price_tab:
+        operation_type = None
+        module = "PRICE_CHANGE"
+        direction = (direction or "").strip().upper() or None
+        if direction and direction not in ("UP", "DOWN"):
+            raise HTTPException(status_code=400, detail="不支持的涨跌方向")
+    else:
+        direction = None
     conn = get_db()
     try:
         ensure_employee_operation_logs_table(conn)
@@ -206,7 +228,7 @@ async def list_logs(
             keyword, user_id, module, start_date, end_date
         )
         list_where, list_params = _build_where(
-            keyword, user_id, module, start_date, end_date, operation_type
+            keyword, user_id, module, start_date, end_date, operation_type, direction
         )
         joins = """
             FROM employee_operation_logs l
@@ -217,8 +239,8 @@ async def list_logs(
         cursor = conn.cursor()
         image_columns = ", ".join(f"p.{field}" for field in IMAGE_FIELDS)
 
-        # 产品关联按关联记录逐条展示，不能像其他模块那样按产品折叠
-        if operation_type == "INQUIRY":
+        # 产品关联、价格变动都按记录逐条展示，不按产品折叠
+        if operation_type == "INQUIRY" or is_price_tab:
             cursor.execute(
                 f"SELECT COUNT(*) AS total {joins} WHERE {list_where}",
                 list_params,
@@ -256,7 +278,7 @@ async def list_logs(
                     ) AS operation_types,
                     GROUP_CONCAT(
                         DISTINCT UPPER(l.module_code)
-                        ORDER BY FIELD(UPPER(l.module_code),'PRODUCT','IMAGE','SPEC','PRICE','CLASSIFICATION')
+                        ORDER BY FIELD(UPPER(l.module_code),'PRODUCT','IMAGE','SPEC','PRICE','PRICE_CHANGE','CLASSIFICATION')
                         SEPARATOR ','
                     ) AS module_codes
                 {joins}
@@ -338,6 +360,13 @@ async def list_logs(
         # 产品关联 Tab 显示关联记录条数，与逐条列表对得上；其他 Tab 仍是产品数
         inquiry_count = int((grouped.get("INQUIRY") or {}).get("log_count") or 0)
 
+        # 价格变动 Tab：只数真有涨跌的记录
+        cursor.execute(
+            "SELECT COUNT(*) AS count FROM employee_operation_logs l "
+            "INNER JOIN parts p ON p.id = l.part_id WHERE l.module_code='PRICE_CHANGE'",
+        )
+        price_count = int(cursor.fetchone()["count"])
+
         return {
             "items": [_serialize_log_group(row) for row in rows],
             "total": total,
@@ -352,6 +381,7 @@ async def list_logs(
                 "complete": complete_count,
                 "corrected": _stat("CORRECTED"),
                 "inquiry": inquiry_count,
+                "price": price_count,
             },
         }
     finally:

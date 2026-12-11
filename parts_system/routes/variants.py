@@ -6,6 +6,7 @@
 """
 import datetime
 import uuid
+from decimal import Decimal, InvalidOperation
 from itertools import product
 from typing import Optional, List
 
@@ -291,7 +292,7 @@ def _expand_groups_for_new_spec_value(
     groups = {
         group_id: links
         for group_id, links in _variant_group_links(cur, product_id).items()
-        if all(link.get('is_active') for link in links)
+        if any(link.get('is_active') for link in links)
     }
     if not groups:
         _insert_variant_group(cur, product_id, [spec_id])
@@ -400,6 +401,61 @@ def _bg_recalculate_display_price(product_id: int):
             conn.close()
     except Exception:
         logger.exception(f"[后台任务] 产品 {product_id} 展示价重算失败")
+
+
+# 三档采购价在日志里的固定叫法，与前端价格卡片一一对应（key 与前端 tier.key 一致）
+PRICE_TIER_LABELS = [
+    ('no_tax_price', '不含票价', 'no_tax'),
+    ('purchase_special_invoice', '专票价', 'special'),
+    ('purchase_general_invoice', '普票价', 'general'),
+]
+
+
+def _money(value):
+    """统一成两位小数的 Decimal；空值返回 None，避免 float 精度和空值比较坑。"""
+    if value is None:
+        return None
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return number.quantize(Decimal('0.01'))
+
+
+def _price_change_segments(old_row, new_values):
+    """只挑出真正发生涨跌的票种档位，形如「不含票价 ↓-50.00（450.00→400.00）」。
+
+    空值→有价（新填）、有价→空值（清空）都不算涨跌——那是录入/清空，不是调价。
+    返回空列表表示这次保存没动过任何价格数字。
+    """
+    if not old_row:
+        return []
+    segments = []
+    for field, label, _tier_key in PRICE_TIER_LABELS:
+        old = _money(old_row.get(field))
+        new = _money(new_values.get(field))
+        if old is None or new is None:
+            continue
+        delta = new - old
+        if delta == 0:
+            continue
+        arrow = '↓' if delta < 0 else '↑'
+        segments.append(f'{label} {arrow}{delta:+}（{old}→{new}）')
+    return segments
+
+
+def _variant_group_spec_text(cur, part_id: int, group_id: str) -> str:
+    """把规格组合 uuid 翻译成人能读的「颜色=红、尺寸=大」，日志要看得懂。"""
+    cur.execute(
+        """SELECT spec.spec_name, spec.spec_value
+           FROM product_variant_group_specs link
+           JOIN product_variant_specs spec ON spec.id = link.spec_id
+           WHERE link.part_id=%s AND link.variant_group_id=%s
+           ORDER BY link.sort_order, link.id""",
+        (part_id, group_id),
+    )
+    rows = cur.fetchall()
+    return '、'.join(f"{row['spec_name']}={row['spec_value']}" for row in rows) or '默认规格'
 
 
 def _bg_write_operation_log(*, part_id, operation_type, module_code, detail, user_id=None, product_name=None, model=None):
@@ -784,7 +840,8 @@ def get_variant_combinations(product_id: int):
                 ],
                 'prices': prices,
                 'is_configured': bool(prices),
-                'is_active': all(bool(link['is_active']) for link in links),
+                # 只要还有一个有效规格值，组合就不是历史项（已删规格维度前端已隐藏）
+                'is_active': any(bool(link['is_active']) for link in links),
                 'is_discontinued': any(bool(link.get('is_discontinued')) for link in links),
                 '_first_link_id': min(link.get('id', 0) or 0 for link in links),
             })
@@ -995,6 +1052,44 @@ async def save_sale_price(product_id: int, req: SalePriceRequest, background_tas
         conn.close()
 
 
+@app.get("/api/products/{product_id}/price-history")
+def get_price_history(product_id: int, tier: str, limit: int = 20):
+    """某个票种的历史改价记录，给 goods 价格旁的提示框用。
+
+    只读 PRICE_CHANGE 模块（真有涨跌才写），明细含 规格、供应商、哪一档变了多少。
+    shortcut: 从操作日志文本里抽片段，不是独立历史表——哪天改了日志文案这里要跟着改。
+    """
+    label = next((text for _field, text, key in PRICE_TIER_LABELS if key == tier), None)
+    if not label:
+        raise HTTPException(status_code=400, detail="不支持的票种")
+    conn = get_db()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT detail, created_at FROM employee_operation_logs "
+            "WHERE part_id=%s AND module_code='PRICE_CHANGE' AND detail LIKE %s "
+            "ORDER BY created_at DESC, id DESC LIMIT %s",
+            (product_id, f'%{label} %', max(1, min(limit, 50))),
+        )
+        items = []
+        for row in cur.fetchall():
+            detail = str(row['detail'] or '')
+            # 一条记录可能同时改了几档，只取这一个票种的片段；规格和供应商照抄
+            ctx = [s.strip() for s in detail.split('；') if s.strip().startswith(('规格：', '供应商：'))]
+            for segment in detail.split('；'):
+                segment = segment.strip()
+                if segment.startswith(label):
+                    items.append({
+                        'created_at': str(row['created_at']),
+                        'text': segment,
+                        'context': '；'.join(ctx),
+                    })
+                    break
+        return {'items': items}
+    finally:
+        conn.close()
+
+
 @app.post("/api/products/{product_id}/variant-prices")
 async def save_variant_price(product_id: int, req: VariantPriceRequest, background_tasks: BackgroundTasks):
     if not req.variant_group_id.strip():
@@ -1033,12 +1128,18 @@ async def save_variant_price(product_id: int, req: VariantPriceRequest, backgrou
         # 2.5 停产组合禁止配置供应商
         _assert_variant_group_not_discontinued(cur, product_id, req.variant_group_id)
         # 3. 判重 + 拿 price_id + 拿数据库里实际的 is_external_visible（日志要用）
+        # 顺带取三档旧价：必须在写入前拿到，否则记下来的"旧价"其实是新价
         cur.execute(
-            "SELECT id, is_external_visible FROM product_variant_prices WHERE part_id=%s AND variant_group_id=%s AND supplier=%s",
+            "SELECT id, is_external_visible, no_tax_price, purchase_special_invoice, "
+            "purchase_general_invoice FROM product_variant_prices "
+            "WHERE part_id=%s AND variant_group_id=%s AND supplier=%s FOR UPDATE",
             (product_id, req.variant_group_id, req.supplier),
         )
         existed = cur.fetchone()
         existing_price_id = existed['id'] if existed else None
+        # 写入前先算出涨跌，写日志时直接用（后台任务查不到旧值）
+        price_changes = _price_change_segments(existed, dict(zip(fields, values)))
+        spec_text = _variant_group_spec_text(cur, product_id, req.variant_group_id)
         # 4. 写入（INSERT 或 UPDATE，不碰 is_external_visible）
         cols = ','.join(fields); marks = ','.join(['%s'] * len(fields))
         updates = ','.join(f"{f}=VALUES({f})" for f in fields[1:])
@@ -1053,7 +1154,7 @@ async def save_variant_price(product_id: int, req: VariantPriceRequest, backgrou
         # 6. 展示价重算 + 操作日志 均为后台异步任务
         op_type = 'UPDATE' if existed else 'CREATE'
         bg_detail = (
-            f"{'修改' if existed else '新增'}供应商价格；规格组合：{req.variant_group_id}；"
+            f"{'修改' if existed else '新增'}供应商价格；规格：{spec_text}；"
             f"供应商：{req.supplier}"
         )
         # 两个异步任务来执行计算最大最小值和记录操作日志
@@ -1067,6 +1168,17 @@ async def save_variant_price(product_id: int, req: VariantPriceRequest, backgrou
             product_name=product['product_name'],
             model=product['model'],
         )
+        # 价格真的涨了或降了才单独记一条「价格变动」，明细到 规格+供应商+哪一档
+        if price_changes:
+            background_tasks.add_task(
+                _bg_write_operation_log,
+                part_id=product_id,
+                operation_type='UPDATE',
+                module_code='PRICE_CHANGE',
+                detail=f"规格：{spec_text}；供应商：{req.supplier}；" + '；'.join(price_changes),
+                product_name=product['product_name'],
+                model=product['model'],
+            )
         return {'id': price_id, 'message': '规格组合价格已保存', 'update_time_2': datetime.datetime.now()}
     except HTTPException:
         raise
@@ -1341,7 +1453,9 @@ async def update_variant_price(product_id: int, price_id: int, req: VariantPrice
     conn = get_db()
     try:
         cur = conn.cursor()
-        cur.execute("SELECT id, variant_group_id, supplier AS old_supplier, is_external_visible FROM product_variant_prices WHERE id=%s AND part_id=%s", (price_id, product_id))
+        cur.execute("SELECT id, variant_group_id, supplier AS old_supplier, is_external_visible, "
+                    "no_tax_price, purchase_special_invoice, purchase_general_invoice "
+                    "FROM product_variant_prices WHERE id=%s AND part_id=%s FOR UPDATE", (price_id, product_id))
         existing = cur.fetchone()
         if not existing:
             raise HTTPException(status_code=404, detail="价格记录不存在")
@@ -1353,12 +1467,15 @@ async def update_variant_price(product_id: int, price_id: int, req: VariantPrice
         if int(product.get("pricing_mode") or 1) == 2:
             values[fields.index('external_price_fields')] = None
         set_clause = ','.join(f"{f}=%s" for f in fields)
+        # 写入前算涨跌 + 规格可读文本（更新后就查不到旧价了）
+        price_changes = _price_change_segments(existing, dict(zip(fields, values)))
+        spec_text = _variant_group_spec_text(cur, product_id, existing['variant_group_id'])
         cur.execute(f"UPDATE product_variant_prices SET {set_clause} WHERE id=%s AND part_id=%s", [*values, price_id, product_id])
         # is_external_visible 由 PATCH 接口单独管理，这里不重置其他记录的展示标记
         cur.execute("UPDATE parts SET update_time_2=CURRENT_TIMESTAMP WHERE id=%s", (product_id,))
         conn.commit()
         bg_detail = (
-            f"修改供应商价格；规格组合：{existing['variant_group_id']}；"
+            f"修改供应商价格；规格：{spec_text}；"
             f"供应商：{existing['old_supplier']} → {req.supplier}"
         )
         background_tasks.add_task(_bg_recalculate_display_price, product_id)
@@ -1371,6 +1488,17 @@ async def update_variant_price(product_id: int, price_id: int, req: VariantPrice
             product_name=product.get('product_name'),
             model=product.get('model'),
         )
+        # 价格真的涨了或降了才单独记一条，明细到 规格+供应商+哪一档
+        if price_changes:
+            background_tasks.add_task(
+                _bg_write_operation_log,
+                part_id=product_id,
+                operation_type='UPDATE',
+                module_code='PRICE_CHANGE',
+                detail=f"规格：{spec_text}；供应商：{req.supplier}；" + '；'.join(price_changes),
+                product_name=product.get('product_name'),
+                model=product.get('model'),
+            )
         return {'message': '已更新'}
     except HTTPException:
         conn.rollback()

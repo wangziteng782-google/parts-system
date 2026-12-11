@@ -143,6 +143,8 @@ button { cursor: pointer; }
 .operation-tab.corrected.active::after { background: #059669; }
 .operation-tab.inquiry.active { color: #6d28d9; }
 .operation-tab.inquiry.active::after { background: #6d28d9; }
+.operation-tab.price.active { color: #b45309; }
+.operation-tab.price.active::after { background: #b45309; }
 
 .filter-form {
     display: grid;
@@ -259,6 +261,23 @@ tbody tr:hover { background: #fafcff; }
 .operation-badge.complete { color: #2563eb; background: #eaf2ff; }
 .operation-badge.corrected { color: #047857; background: #dcfce7; }
 .operation-badge.inquiry { color: #6d28d9; background: #f1ebff; }
+/* 价格涨跌标签：降绿涨红，一眼分出方向 */
+.price-change-tag {
+    display: inline-block;
+    margin: 2px 4px 2px 0;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.price-change-tag.down { color: #047857; background: #dcfce7; }
+.price-change-tag.up { color: #b91c1c; background: #fee2e2; }
+.price-change-tag.flat { color: #6b7280; background: #f3f4f6; }
+/* 价格变动页：第一行规格+供应商，第二行涨跌标签 */
+.price-change-detail { line-height: 1.6; }
+.price-change-ctx { color: #557096; font-size: 12px; margin-bottom: 3px; }
+.price-change-list { display: flex; flex-wrap: wrap; gap: 4px; }
 .module-badge { color: #557096; background: #f0f4f9; font-weight: 500; }
 .badge-list { display: flex; flex-wrap: wrap; gap: 5px; }
 .change-summary-count { margin-bottom: 5px; color: #334763; font-size: 12px; font-weight: 700; }

@@ -12,6 +12,9 @@
         keyword: document.getElementById("keywordInput"),
         user: document.getElementById("userFilter"),
         module: document.getElementById("moduleFilter"),
+        moduleField: document.getElementById("moduleField"),
+        direction: document.getElementById("directionFilter"),
+        directionField: document.getElementById("directionField"),
         startDate: document.getElementById("startDate"),
         endDate: document.getElementById("endDate"),
         body: document.getElementById("logTableBody"),
@@ -67,6 +70,7 @@
             COMPLETE: "complete",
             CORRECTED: "corrected",
             INQUIRY: "inquiry",
+            PRICE: "price",
         })[type] || "update";
     }
 
@@ -83,6 +87,34 @@
         return labels.filter(Boolean).map(label => `
             <span class="module-badge">${escapeHtml(label)}</span>
         `).join("");
+    }
+
+    // 把价格变动记录渲染成「规格 + 供应商 + 哪一档涨/降多少」，颜色分方向
+    function detailHtml(item, isInquiry) {
+        const text = String(item.detail || "");
+        if (isInquiry) return "";
+        const isPriceChange = String(item.module_code || "").toUpperCase() === "PRICE_CHANGE";
+        if (isPriceChange) {
+            const parts = text.split("；").map(s => s.trim()).filter(Boolean);
+            const ctx = parts.filter(p => p.startsWith("规格：") || p.startsWith("供应商："));
+            const changes = parts.filter(p => /^(不含票价|专票价|普票价)\s*(↓|↑)/.test(p));
+            const changeHtml = changes.map(change => {
+                const isDown = change.includes("↓");
+                return `<span class="price-change-tag ${isDown ? "down" : "up"}">${escapeHtml(change)}</span>`;
+            }).join("");
+            return `<div class="price-change-detail">
+                        <div class="price-change-ctx">${escapeHtml(ctx.join("　"))}</div>
+                        <div class="price-change-list">${changeHtml}</div>
+                    </div>`;
+        }
+        const html = escapeHtml(text).replace(
+            /(不含票价|专票价|普票价)\s*(↓[-\d.]+|↑\+\d[\d.]*)/g,
+            (match, tier, change) => {
+                const cls = change.startsWith("↓") ? "down" : "up";
+                return `<span class="price-change-tag ${cls}">${escapeHtml(tier)} ${escapeHtml(change)}</span>`;
+            }
+        );
+        return `<div class="detail-text" title="${escapeHtml(text)}">最近：${html}</div>`;
     }
 
     function setTableState(message, icon = "⌛") {
@@ -108,7 +140,12 @@
         if (state.operation) params.set("operation", state.operation);
         if (el.keyword.value.trim()) params.set("keyword", el.keyword.value.trim());
         if (el.user.value) params.set("user_id", el.user.value);
-        if (el.module.value) params.set("module", el.module.value);
+        // 价格变动页用涨跌方向筛选，模块筛选在该页隐藏且不生效
+        if (state.operation === "PRICE") {
+            if (el.direction.value) params.set("direction", el.direction.value);
+        } else if (el.module.value) {
+            params.set("module", el.module.value);
+        }
         if (el.startDate.value) params.set("start_date", el.startDate.value);
         if (el.endDate.value) params.set("end_date", el.endDate.value);
         return params;
@@ -122,9 +159,10 @@
         }
         hideTableState();
         el.body.innerHTML = items.map((item, index) => {
-            // 产品关联是逐条记录，没有"多条变更汇总"这一说
+            // 产品关联、价格变动都是逐条记录，没有"多条变更汇总"这一说
             const isInquiry = state.operation === "INQUIRY";
-            const summary = isInquiry ? "" : `
+            const isPrice = state.operation === "PRICE";
+            const summary = (isInquiry || isPrice) ? "" : `
                     <div class="change-summary-count">共 ${Number(item.log_count) || 1} 条变更</div>`;
             return `
             <tr>
@@ -138,9 +176,7 @@
                 </td>
                 <td><div class="badge-list">${operationBadges(item)}</div></td>
                 <td><div class="badge-list">${moduleBadges(item)}</div></td>
-                <td>${summary}
-                    <div class="detail-text" title="${escapeHtml(item.detail)}">${isInquiry ? "" : "最近："}${escapeHtml(item.detail)}</div>
-                </td>
+                <td>${summary}${detailHtml(item, isInquiry)}</td>
                 <td>
                     <div class="operator">${avatarHtml(item)}<span>${escapeHtml(item.operator_name)}</span></div>
                 </td>
@@ -159,6 +195,7 @@
         document.getElementById("statComplete").textContent = stats.complete || 0;
         document.getElementById("statCorrected").textContent = stats.corrected || 0;
         document.getElementById("statInquiry").textContent = stats.inquiry || 0;
+        document.getElementById("statPrice").textContent = stats.price || 0;
     }
 
     async function loadLogs() {
@@ -261,6 +298,18 @@
         el.drawer.setAttribute("aria-hidden", "true");
     }
 
+    // 价格变动页把「变更模块」换成「涨跌方向」：那一页全是价格变动，再筛模块没意义
+    function syncFilterFields() {
+        const isPrice = state.operation === "PRICE";
+        el.moduleField.hidden = isPrice;
+        el.directionField.hidden = !isPrice;
+        if (isPrice) {
+            el.module.value = "";
+        } else {
+            el.direction.value = "";
+        }
+    }
+
     document.getElementById("operationTabs").addEventListener("click", event => {
         const button = event.target.closest(".operation-tab");
         if (!button) return;
@@ -268,6 +317,7 @@
         button.classList.add("active");
         state.operation = button.dataset.operation;
         state.page = 1;
+        syncFilterFields();
         loadLogs();
     });
 
@@ -282,7 +332,8 @@
         state.operation = "";
         state.page = 1;
         document.querySelectorAll(".operation-tab").forEach(tab => tab.classList.remove("active"));
-        document.querySelector('.operation-tab[data-operation=""]').classList.add("active");
+         document.querySelector('.operation-tab[data-operation=""]').classList.add("active");
+        syncFilterFields();
         loadLogs();
     });
 

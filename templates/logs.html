@@ -6,7 +6,7 @@
     <title>数据操作日志</title>
     <link rel="icon" href="/static/img/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/static/img/site-logo.png">
-    <link rel="stylesheet" href="/static/css/logs.css?v=20261204-1">
+    <link rel="stylesheet" href="/static/css/logs.css?v=20261212-2">
 </head>
 <body>
     <main class="log-page">
@@ -47,6 +47,9 @@
                 <button class="operation-tab inquiry" data-operation="INQUIRY">
                     产品关联 <span id="statInquiry">0</span>
                 </button>
+                <button class="operation-tab price" data-operation="PRICE">
+                    价格变动 <span id="statPrice">0</span>
+                </button>
             </div>
 
             <form class="filter-form" id="filterForm">
@@ -60,7 +63,7 @@
                         <option value="">全部操作人（团队）</option>
                     </select>
                 </label>
-                <label class="field">
+                <label class="field" id="moduleField">
                     <span>变更模块</span>
                     <select id="moduleFilter">
                         <option value="">全部模块</option>
@@ -71,6 +74,15 @@
                         <option value="CLASSIFICATION">产品分类</option>
                         <option value="WORKFLOW">完成标记</option>
                         <option value="INQUIRY">询价关联</option>
+                    </select>
+                </label>
+                <!-- 价格变动页只看涨跌，模块筛选没意义，换成方向筛选 -->
+                <label class="field" id="directionField" hidden>
+                    <span>涨跌方向</span>
+                    <select id="directionFilter">
+                        <option value="">全部</option>
+                        <option value="UP">上涨</option>
+                        <option value="DOWN">下降</option>
                     </select>
                 </label>
                 <label class="field date-field">
@@ -148,6 +160,6 @@
     </aside>
 
     <div class="toast" id="toast"></div>
-    <script src="/static/js/logs.js?v=20261204-1"></script>
+    <script src="/static/js/logs.js?v=20261212-3"></script>
 </body>
 </html>
