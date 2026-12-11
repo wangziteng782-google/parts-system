@@ -636,25 +636,99 @@
         function isImageField(field) { return IMAGE_FIELDS.includes(field); }
 
         let modalRotation = 0;
+        // 滚轮缩放 + 放大后拖拽。旋转和缩放合成一个 transform，否则会互相覆盖。
+        let modalZoom = { scale: 1, x: 0, y: 0 };
+        let modalDrag = null;
+        let modalZoomBound = false;
+        const MODAL_MAX_SCALE = 4;
+
+        function applyModalTransform() {
+            const img = document.getElementById('modalImage');
+            if (!img) return;
+            const { scale, x, y } = modalZoom;
+            img.style.transform = (scale === 1 && !modalRotation) ? ''
+                : `translate(${x}px, ${y}px) scale(${scale}) rotate(${modalRotation}deg)`;
+            img.style.cursor = scale > 1 ? 'grab' : 'zoom-in';
+        }
+
+        function resetModalZoom() {
+            modalZoom = { scale: 1, x: 0, y: 0 };
+            modalDrag = null;
+            applyModalTransform();
+        }
+
+        function setModalScale(next) {
+            const scale = Math.min(MODAL_MAX_SCALE, Math.max(1, next));
+            // 缩回 1 倍时位移归零，图回到正中
+            modalZoom = scale === 1
+                ? { scale: 1, x: 0, y: 0 }
+                : { scale, x: modalZoom.x, y: modalZoom.y };
+            applyModalTransform();
+        }
+
+        function bindModalZoom() {
+            if (modalZoomBound) return;
+            const img = document.getElementById('modalImage');
+            if (!img) return;
+            modalZoomBound = true;
+            img.addEventListener('wheel', function (event) {
+                event.preventDefault();
+                setModalScale(modalZoom.scale * (event.deltaY < 0 ? 1.15 : 0.87));
+            }, { passive: false });
+            // 放大后点图不关闭，方便拖着看；1 倍时保留原来点哪都关的习惯
+            img.addEventListener('click', function (event) {
+                if (modalZoom.scale > 1) event.stopPropagation();
+            });
+            img.addEventListener('dblclick', function (event) {
+                event.preventDefault();
+                setModalScale(modalZoom.scale > 1 ? 1 : 2);
+            });
+            img.addEventListener('mousedown', function (event) {
+                if (modalZoom.scale <= 1) return;
+                event.preventDefault();
+                modalDrag = {
+                    startX: event.clientX,
+                    startY: event.clientY,
+                    originX: modalZoom.x,
+                    originY: modalZoom.y,
+                };
+                img.style.cursor = 'grabbing';
+            });
+            window.addEventListener('mousemove', function (event) {
+                if (!modalDrag) return;
+                modalZoom.x = modalDrag.originX + (event.clientX - modalDrag.startX);
+                modalZoom.y = modalDrag.originY + (event.clientY - modalDrag.startY);
+                applyModalTransform();
+                img.style.cursor = 'grabbing';
+            });
+            window.addEventListener('mouseup', function () {
+                if (!modalDrag) return;
+                modalDrag = null;
+                img.style.cursor = modalZoom.scale > 1 ? 'grab' : 'zoom-in';
+            });
+        }
 
         function showModal(url) {
             const img = document.getElementById('modalImage');
             modalRotation = 0;
-            img.style.transform = 'rotate(0deg)';
             img.src = url;
+            bindModalZoom();
+            resetModalZoom();
             document.getElementById('imageModal').classList.add('show');
             document.addEventListener('keydown', handleEscapeKey);
         }
 
         function rotateImageModal() {
             modalRotation = (modalRotation + 90) % 360;
-            document.getElementById('modalImage').style.transform = `rotate(${modalRotation}deg)`;
+            applyModalTransform();
         }
 
         function closeModal() {
             const img = document.getElementById('modalImage');
-            img.removeAttribute('style');
+            modalDrag = null;
             modalRotation = 0;
+            modalZoom = { scale: 1, x: 0, y: 0 };
+            img.removeAttribute('style');
             document.getElementById('imageModal').classList.remove('show');
             document.removeEventListener('keydown', handleEscapeKey);
         }
