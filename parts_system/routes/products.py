@@ -24,7 +24,7 @@ from ..audit import display_change_value, write_operation_log
 async def index(request: Request):
     return templates.TemplateResponse(
         request=request,
-        name="index.html",
+        name="goods.html",
         context={
             "field_labels": FIELD_LABELS
         }

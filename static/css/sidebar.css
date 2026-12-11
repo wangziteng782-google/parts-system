@@ -100,8 +100,8 @@
 
         /* ========== 左侧产品列表 ========== */
         .sidebar {
-            width: 300px;
-            min-width: 300px;
+            width: 340px;
+            min-width: 340px;
             background: var(--sidebar-bg);
             display: flex;
             flex-direction: column;
@@ -115,6 +115,7 @@
             border-bottom: 1px solid var(--sidebar-border);
         }
         .sidebar-title-row { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+        /* 操作日志 / 产品关联 / 价格系数 / 新增产品，四个入口等宽一行 */
         .sidebar-title-actions { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:4px; width:100%; margin-top:8px; }
 
         .sidebar-header h1 {
@@ -129,13 +130,13 @@
             font-size: 12px;
         }
         .add-product-btn {
-            border:0; border-radius:6px; padding:6px 0; white-space:nowrap;
+            border:0; border-radius:6px; padding:6px 4px; white-space:nowrap;
             background:var(--accent); color:#fff; cursor:pointer; font-size:12px; font-weight:600;
             box-shadow:0 2px 7px rgba(108,92,231,.18);
         }
         .add-product-btn:hover { filter:brightness(.96); }
         .log-page-btn {
-            padding:6px 0; text-align:center; white-space:nowrap;
+            padding:6px 4px; text-align:center; white-space:nowrap;
             color:var(--accent); border:1px solid rgba(108,92,231,.28);
             border-radius:6px; background:#fff; text-decoration:none; font-size:12px; font-weight:600;
         }

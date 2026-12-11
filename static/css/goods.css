@@ -1,0 +1,1656 @@
+/* SKU 维护工作台：只作用于 /goods-sku 右侧区域 */
+/* 这里不能写 overflow: hidden —— 它和 .main-content 是同一个元素，会把 .main-content 的
+   overflow-y: auto 一起覆盖掉，结果整页没有滚动条、内容被裁掉 */
+.sku-workbench {
+    padding: 0;
+    background: #f5f7fa;
+}
+
+.sku-workbench .sku-page {
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    font-size: 14px;
+}
+
+.sku-workbench .sku-header {
+    flex: none;
+    background: #fff;
+    border-bottom: 1px solid #ebeef5;
+    padding: 14px 18px 12px;
+}
+
+.sku-workbench .sku-crumb {
+    color: #909399;
+    font-size: 12px;
+    margin-bottom: 6px;
+}
+
+.sku-workbench .sku-title-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.sku-workbench .sku-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #1f2d3d;
+}
+
+.sku-workbench .sku-model {
+    color: #606266;
+    font-size: 13px;
+}
+
+.sku-workbench .sku-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 12px;
+    background: #eef7f7;
+    color: #159a9e;
+    border: 1px solid #ccecec;
+}
+
+.sku-workbench .sku-badge.warn {
+    background: #fdf6ec;
+    color: #e6a23c;
+    border-color: #f5dab1;
+}
+
+.sku-workbench .sku-actions {
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.sku-workbench .sku-btn {
+    height: 32px;
+    padding: 0 13px;
+    border-radius: 4px;
+    border: 1px solid #dcdfe6;
+    background: #fff;
+    color: #606266;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.sku-workbench .sku-btn:hover:not(:disabled) {
+    border-color: #159a9e;
+    color: #159a9e;
+}
+
+.sku-workbench .sku-btn:disabled {
+    cursor: not-allowed;
+    opacity: .5;
+}
+
+.sku-workbench .sku-btn.primary {
+    background: #159a9e;
+    border-color: #159a9e;
+    color: #fff;
+}
+
+.sku-workbench .sku-btn.primary:hover:not(:disabled) {
+    background: #12888b;
+    color: #fff;
+}
+
+.sku-workbench .sku-summary {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+    color: #606266;
+    font-size: 13px;
+}
+
+.sku-workbench .sku-summary b {
+    color: #1f2d3d;
+}
+
+.sku-workbench .sku-summary .price {
+    color: #e4393c;
+    font-weight: 700;
+}
+
+.sku-workbench .sku-strip-wrap {
+    flex: none;
+    background: #fff;
+    border-bottom: 1px solid #ebeef5;
+    padding: 12px 18px;
+}
+
+.sku-workbench .sku-strip-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: #606266;
+}
+
+.sku-workbench .sku-strip {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+}
+
+.sku-workbench .sku-chip {
+    flex: 0 0 210px;
+    min-height: 84px;
+    border: 1px solid #ebeef5;
+    border-radius: 5px;
+    padding: 9px 11px;
+    background: #fff;
+    cursor: pointer;
+    position: relative;
+}
+
+.sku-workbench .sku-chip:hover {
+    border-color: #8fd4d6;
+}
+
+.sku-workbench .sku-chip.active {
+    border-color: #159a9e;
+    box-shadow: inset 3px 0 0 #159a9e;
+    background: #f7fdfd;
+}
+
+.sku-workbench .sku-chip .idx {
+    color: #c0c4cc;
+    font-size: 12px;
+    margin-right: 6px;
+}
+
+.sku-workbench .sku-chip .spec {
+    font-weight: 600;
+    color: #1f2d3d;
+    font-size: 13px;
+}
+
+.sku-workbench .sku-chip .meta {
+    margin-top: 6px;
+    color: #909399;
+    font-size: 12px;
+}
+
+.sku-workbench .sku-chip .meta b {
+    color: #e4393c;
+    font-weight: 600;
+}
+
+.sku-workbench .sku-chip .state {
+    position: absolute;
+    right: 9px;
+    top: 8px;
+    font-size: 11px;
+    padding: 1px 5px;
+    border-radius: 2px;
+    background: #f4f4f5;
+    color: #909399;
+    border: 1px solid #e9e9eb;
+}
+
+.sku-workbench .sku-chip .state.on {
+    background: #f0f9eb;
+    color: #67c23a;
+    border-color: #e1f3d8;
+}
+
+.sku-workbench .sku-editor {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px 18px 24px;
+}
+
+.sku-workbench .sku-editor-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+}
+
+.sku-workbench .sku-editor-head h3 {
+    margin: 0;
+    font-size: 16px;
+    color: #1f2d3d;
+}
+
+.sku-workbench .sku-note {
+    color: #909399;
+    font-size: 12px;
+}
+
+.sku-workbench .sku-price-row {
+    background: #fff;
+    border: 1px solid #ebeef5;
+    border-radius: 6px;
+    margin-bottom: 12px;
+    padding: 13px 15px;
+}
+
+.sku-workbench .sku-price-row.changed {
+    border-color: #f5dab1;
+    background: #fffdf8;
+}
+
+.sku-workbench .sku-row-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.sku-workbench .sku-row-type {
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 3px;
+    background: #eef7f7;
+    color: #159a9e;
+}
+
+.sku-workbench .sku-row-type.sale {
+    background: #fdf6ec;
+    color: #e6a23c;
+}
+
+.sku-workbench .sku-row-name {
+    font-weight: 600;
+    color: #1f2d3d;
+}
+
+.sku-workbench .sku-row-meta {
+    color: #909399;
+    font-size: 12px;
+}
+
+.sku-workbench .sku-row-ops {
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+}
+
+.sku-workbench .sku-link {
+    border: 0;
+    background: none;
+    color: #159a9e;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 0;
+}
+
+.sku-workbench .sku-link.danger {
+    color: #e4393c;
+}
+
+.sku-workbench .sku-price-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px 12px;
+}
+
+.sku-workbench .sku-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.sku-workbench .sku-field label {
+    font-size: 12px;
+    color: #606266;
+}
+
+.sku-workbench .sku-field input {
+    height: 32px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    padding: 0 9px;
+    font-size: 13px;
+    color: #1f2d3d;
+    background: #fff;
+    outline: none;
+}
+
+.sku-workbench .sku-field input:focus {
+    border-color: #159a9e;
+}
+
+.sku-workbench .sku-field input:disabled {
+    background: #f5f7fa;
+    color: #a8abb2;
+    cursor: not-allowed;
+}
+
+.sku-workbench .sku-ext-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed #ebeef5;
+    color: #606266;
+    font-size: 12px;
+}
+
+.sku-workbench .sku-ext-btn {
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid #dcdfe6;
+    border-radius: 3px;
+    background: #fff;
+    color: #606266;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.sku-workbench .sku-ext-btn.on {
+    border-color: #159a9e;
+    background: #eef7f7;
+    color: #159a9e;
+}
+
+.sku-workbench .sku-ext-btn:disabled {
+    cursor: not-allowed;
+    opacity: .55;
+}
+
+.sku-workbench .sku-toast-wrap {
+    position: fixed;
+    right: 22px;
+    top: 18px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+}
+
+.sku-workbench .sku-toast {
+    background: #303133;
+    color: #fff;
+    padding: 9px 14px;
+    border-radius: 4px;
+    font-size: 13px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
+}
+
+.sku-workbench .sku-toast.warn {
+    background: #e6a23c;
+}
+
+.sku-workbench .sku-toast.error {
+    background: #e4393c;
+}
+
+@media (max-width: 1280px) {
+    .sku-workbench .sku-chip {
+        flex-basis: 190px;
+    }
+}
+
+/* 按 docs/prototype-goods-sku.html 中间区域复刻 */
+.sku-workbench .detail-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    background: #fff;
+    border-bottom: 1px solid #ebeef5;
+}
+
+.sku-workbench .detail-head .crumb {
+    font-size: 12px;
+    color: #909399;
+    margin-right: 6px;
+}
+
+.sku-workbench .detail-spacer {
+    margin-left: auto;
+}
+
+/* 不要在这里再套一层滚动：滚动交给 .main-content，内层一旦 overflow 就会自己裁内容、
+   外层拿不到真实高度，表现就是没有滚动条且下半截看不到 */
+.sku-workbench .detail-scroll {
+    flex: 1;
+    padding: 16px;
+}
+
+.sku-workbench .hero {
+    display: flex;
+    gap: 18px;
+    align-items: flex-start;
+}
+
+.sku-workbench .hero .imgbox {
+    width: 180px;
+    height: 180px;
+    flex: none;
+    border: 1px solid #ebeef5;
+    background: #fafafa;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    color: #a8c8d8;
+    font-size: 13px;
+    text-align: center;
+}
+
+.sku-workbench .hero .imgbox img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.sku-workbench .hero .thumbs {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.sku-workbench .hero .thumbs div {
+    width: 44px;
+    height: 44px;
+    border: 1px solid #ebeef5;
+    background: #fafafa;
+    font-size: 11px;
+    color: #a8abb2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.sku-workbench .hero .thumbs div.active {
+    border-color: #159a9e;
+}
+
+.sku-workbench .hero .meta {
+    flex: 1;
+    min-width: 0;
+}
+
+.sku-workbench .hero .meta h3 {
+    font-size: 19px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    color: #1f2d3d;
+}
+
+.sku-workbench .hero .meta .kv-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 28px;
+    font-size: 13px;
+    color: #606266;
+    margin-bottom: 8px;
+}
+
+.sku-workbench .hero .meta .kv-row b {
+    font-weight: 400;
+    color: #909399;
+    margin-right: 5px;
+}
+
+.sku-workbench .hero .meta .pricebar {
+    background: #fafafa;
+    border: 1px solid #f0f2f5;
+    border-radius: 4px;
+    padding: 12px 14px;
+    margin-top: 12px;
+    display: flex;
+    gap: 28px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.sku-workbench .hero .meta .pricebar .big {
+    font-size: 26px;
+    font-weight: 600;
+    color: #e4393c;
+}
+
+.sku-workbench .hero .meta .pricebar .lbl {
+    font-size: 12px;
+    color: #909399;
+    margin-bottom: 2px;
+}
+
+.sku-workbench .hero .meta .pricebar .small {
+    font-size: 13px;
+    color: #606266;
+}
+
+.sku-workbench .section-title {
+    display: flex;
+    align-items: center;
+    margin: 20px 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.sku-workbench .sku-panel {
+    border: 1px solid #ebeef5;
+    border-radius: 4px;
+    background: #fff;
+}
+
+.sku-workbench .sku-panel .bar {
+    padding: 8px 12px;
+    background: #f7f8fa;
+    border-bottom: 1px solid #ebeef5;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+}
+
+.sku-workbench .sku-panel .bar .hint {
+    color: #909399;
+    font-size: 12px;
+}
+
+.sku-workbench .sku-select {
+    height: 28px;
+    min-width: 150px;
+    max-width: 260px;
+    border: 1px solid #dcdfe6;
+    border-radius: 3px;
+    padding: 0 6px;
+    font-size: 13px;
+    background: #fff;
+}
+
+.sku-workbench .badge {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 2px;
+    font-size: 12px;
+    white-space: nowrap;
+    background: #f4f4f5;
+    color: #909399;
+    border: 1px solid #e9e9eb;
+}
+
+.sku-workbench .badge.green {
+    background: #f0f9eb;
+    color: #67c23a;
+    border-color: #e1f3d8;
+}
+
+.sku-workbench .badge.orange {
+    background: #fff7e6;
+    color: #d48806;
+    border-color: #ffd591;
+}
+
+.sku-workbench .empty {
+    color: #a8abb2;
+    padding: 24px 0;
+}
+
+/* 按最新商品详情/SKU 组合图片调整 */
+.sku-workbench .detail-scroll {
+    background: #fff;
+    padding: 16px 18px 28px;
+}
+
+.sku-workbench .product-card {
+    border: 1px solid #ebeef5;
+    border-radius: 16px;
+    background: #fff;
+    padding: 18px;
+    display: flex;
+    gap: 22px;
+    align-items: flex-start;
+    box-shadow: 0 1px 3px rgba(23, 32, 51, .04);
+}
+
+/* 图片调大：左栏放宽、高度随右栏内容走，不再固定 220px 的小图 */
+.sku-workbench .product-images {
+    width: 420px;
+    flex: none;
+}
+
+.sku-workbench .sku-gallery.gallery-section {
+    height: 300px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    gap: 12px;
+}
+
+.sku-workbench .sku-gallery .gallery-thumbs-col {
+    width: 70px;
+    margin-left: 0;
+}
+
+.sku-workbench .sku-gallery .gallery-thumbs-scroll {
+    width: 66px;
+}
+
+.sku-workbench .sku-gallery .gallery-thumb {
+    width: 58px;
+    height: 58px;
+    border-width: 1.5px;
+    border-radius: 4px;
+}
+
+.sku-workbench .sku-gallery .gallery-thumb img {
+    max-width: 52px;
+    max-height: 52px;
+}
+
+.sku-workbench .sku-gallery .gallery-main {
+    background: #f8fafc;
+    border: 1px solid #ebeef5;
+    border-radius: 14px;
+}
+
+.sku-workbench .sku-gallery .gallery-img-wrap img {
+    max-height: 296px;
+    max-width: 100%;
+}
+
+.sku-workbench .sku-gallery .gallery-nav-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+}
+
+.sku-workbench .sku-gallery .no-img {
+    color: #a8abb2;
+    font-size: 13px;
+}
+
+.sku-workbench .product-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.sku-workbench .product-info h3 {
+    margin: 0;
+    font-size: 20px;
+    color: #1f2d3d;
+    line-height: 1.4;
+}
+
+/* 头部信息沿用首页产品详情的字段口径与视觉：注意事项条 + 操作按钮 → 产品名称 → 型号行 → 分类标签 */
+.sku-workbench .sku-head-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.sku-workbench .sku-head-row .sku-warn-bar {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.sku-workbench .sku-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.sku-workbench .sku-warn-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-radius: 8px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    max-width: 100%;
+}
+
+.sku-workbench .sku-warn-bar .icon {
+    color: #d97706;
+}
+
+.sku-workbench .sku-warn-label {
+    color: #92400e;
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.sku-workbench .sku-warn-text {
+    color: #92400e;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+/* 头部注意事项变窄后，编辑框别再撑 30em，限制在本条内 */
+.sku-workbench #fv-precautions .field-edit {
+    min-width: 0;
+    width: 100%;
+}
+.sku-workbench #fv-precautions .field-edit input {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    width: 100%;
+}
+
+.sku-workbench .sku-name-row {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    margin-bottom: 10px;
+}
+
+.sku-workbench .sku-name-row > span {
+    color: #909399;
+    font-size: 13px;
+    flex: none;
+}
+
+.sku-workbench .product-meta {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: #1f2d3d;
+}
+
+.sku-workbench .product-meta .meta-label {
+    color: #909399;
+}
+
+.sku-workbench .product-tags {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+
+.sku-workbench .tag-primary {
+    font-size: 12px;
+    padding: 4px 12px;
+    border-radius: 6px;
+    background: #eaf3ff;
+    color: #2b6cb0;
+}
+
+.sku-workbench .tag-primary .tag-dim {
+    opacity: 0.7;
+}
+
+/* 标签页：沿用产品详情的 .tabs/.tab/.tab-content，这里只收一下外边距 */
+.sku-workbench .sku-tabs {
+    margin-top: 16px;
+}
+
+.sku-workbench .sku-tabs .tabs {
+    flex-wrap: wrap;
+}
+
+.sku-workbench .sku-tabs .tab {
+    padding: 10px 20px;
+}
+
+.sku-workbench .sku-tabs .tab-content {
+    padding: 14px;
+}
+
+.sku-workbench .sku-tabs .spec-table {
+    width: 100%;
+}
+
+/* 商品图片标签页：按宽度铺开成一排分类列 */
+.sku-workbench .sku-image-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+    padding: 4px 0;
+}
+
+.sku-workbench .sku-image-grid:empty {
+    display: none;
+}
+
+/* 独立标签页空间比原来宽，图片格放大一点才看得清 */
+.sku-workbench .sku-image-grid .image-grid-item img {
+    height: 96px;
+}
+
+.sku-workbench .sku-image-grid .image-grid-item .img-label {
+    font-size: 12px;
+    padding: 3px 0 5px;
+}
+
+.sku-workbench .sku-relation-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1f2d3d;
+}
+
+.sku-workbench .sku-relation-head .product-completion-button {
+    margin-left: 0;
+    padding: 0 12px;
+}
+
+/* 四档价平铺一行：等宽四列，不换行 */
+.sku-workbench .sku-price-box {
+    margin-top: 14px;
+    background: #fdf3f3;
+    border: 1px solid #f9e0e0;
+    border-radius: 12px;
+    padding: 12px 20px;
+    display: flex;
+    align-items: stretch;
+    flex-wrap: nowrap;
+}
+
+.sku-workbench .sku-price-cell {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 0 18px;
+    border-left: 1px solid #f2dede;
+}
+
+.sku-workbench .sku-price-cell.first {
+    padding-left: 0;
+    border-left: 0;
+}
+
+.sku-workbench .sku-price-label {
+    color: #8d6b6b;
+    font-size: 13px;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 价格历史入口：小圆点，hover 才明显，避免抢价格的视觉 */
+.sku-workbench .price-history {
+    position: absolute;
+    top: 0;
+    right: 2px;
+    width: 14px;
+    height: 14px;
+    line-height: 14px;
+    text-align: center;
+    font-size: 12px;
+    color: #b9a0a0;
+    cursor: help;
+    border-radius: 50%;
+    transition: color .15s, background .15s;
+}
+.sku-workbench .price-history:hover {
+    color: #e8412f;
+    background: #fdeceb;
+}
+.sku-workbench .sku-price-cell {
+    position: relative;
+}
+
+.sku-workbench .sku-price-value {
+    color: #e8412f;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sku-workbench .sku-price-value.is-empty {
+    color: #c3ccd9;
+    font-weight: 500;
+}
+
+/* 对外展示价：hover/编辑框/按钮形态复用产品详情的 .field-value/.field-edit，
+   这里只保留价格本身的红色（型号、品牌是深色，价格保持原样） */
+.sku-workbench .sku-price-value.field-value {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+}
+/* 编辑态别裁按钮：缩放会让格子变窄，输入框要让位给 ✓× */
+.sku-workbench .sku-price-value.editing {
+    overflow: visible;
+}
+.sku-workbench .sku-price-value .field-edit {
+    width: 100%;
+    min-width: 0;
+}
+.sku-workbench .sku-price-value .field-edit input {
+    color: #e8412f;
+    font-size: 18px;
+    font-weight: 700;
+    min-width: 0;
+    flex: 1 1 0;
+    width: 100%;
+}
+
+.sku-workbench .main-panel {
+    display: none;
+    padding-top: 14px;
+}
+
+.sku-workbench .main-panel.active {
+    display: block;
+}
+
+.sku-workbench .sku-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: #f4f8ff;
+    border: 1px solid #dbe8ff;
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-size: 12px;
+    color: #606266;
+    margin-bottom: 12px;
+}
+
+.sku-workbench .sku-toolbar .tip {
+    color: #2b7de9;
+    margin-right: 4px;
+}
+
+.sku-workbench .sku-toolbar .right {
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* 规格点选：跟在价格盒下方，样式对齐销售详情（无卡片边框，标题弱化） */
+.sku-workbench .sku-spec-picker {
+    margin-top: 14px;
+}
+
+.sku-workbench .sku-picker-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 10px;
+    font-size: 13px;
+}
+
+.sku-workbench .sku-picker-head b {
+    color: #303133;
+    font-weight: 600;
+}
+
+.sku-workbench .sku-picker-head span {
+    color: #909399;
+    font-size: 12px;
+}
+
+.sku-workbench .sku-picker-head .table-btn {
+    margin-left: auto;
+}
+
+.sku-workbench .sku-spec-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sku-workbench .sku-spec-group {
+    display: flex;
+    align-items: center;
+    gap: 0;
+}
+
+/* 长属性名不换行，固定左列宽度让值按钮上下对齐 */
+.sku-workbench .sku-spec-label {
+    flex: 0 0 96px;
+    color: #8a94a6;
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sku-workbench .sku-spec-values {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.sku-workbench .sku-spec-option {
+    min-width: 62px;
+    padding: 7px 18px;
+    border: 1px solid #e6e9ef;
+    border-radius: 8px;
+    background: #fff;
+    color: #4c5566;
+    font-size: 13px;
+    line-height: 1.5;
+    cursor: pointer;
+    transition: border-color .15s, background .15s, color .15s;
+}
+
+.sku-workbench .sku-spec-option:hover:not(.is-disabled) {
+    border-color: #b9d3fb;
+    background: #f7faff;
+    color: #3478f6;
+}
+
+.sku-workbench .sku-spec-option.active {
+    border-color: #4a86f7;
+    background: #f2f7ff;
+    color: #3478f6;
+    font-weight: 600;
+}
+
+/* 每个维度末尾的「+」：虚线小方块，和值按钮同高 */
+.sku-workbench .sku-spec-add {
+    min-width: 34px;
+    padding: 7px 0;
+    border: 1px dashed #cfd8e6;
+    border-radius: 8px;
+    background: #fff;
+    color: #8a94a6;
+    font-size: 15px;
+    line-height: 1.5;
+    cursor: pointer;
+    transition: border-color .15s, color .15s, background .15s;
+}
+
+.sku-workbench .sku-spec-add:hover {
+    border-color: #4a86f7;
+    background: #f7faff;
+    color: #3478f6;
+}
+
+/* 最后一行：新增规格名入口，文案跟规格名同位，视觉上不抢戏 */
+.sku-workbench .sku-spec-addrow {
+    margin-top: 6px;
+    align-items: center;
+    gap: 10px;
+}
+
+/* 这一行的规格名列不锁 96px，否则就地输入的框会被裁掉 */
+.sku-workbench .sku-spec-addrow .sku-spec-label {
+    flex: 0 0 auto;
+    min-width: 0;
+    overflow: visible;
+}
+
+/* 底部新增规格名入口 */
+.sku-workbench .sku-spec-add-name {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #3478f6;
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.sku-workbench .sku-spec-add-name:hover { text-decoration: underline; }
+
+/* 就地录入的输入框：高度跟值按钮对齐，宽度按内容 */
+.sku-workbench .sku-spec-newinput {
+    width: 132px;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid #4a86f7;
+    border-radius: 8px;
+    background: #fff;
+    color: #4c5566;
+    font-size: 13px;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(74,134,247,.12);
+    box-sizing: border-box;
+}
+
+/* 底部新增行：规格名框与规格值框留出空隙，值框略宽 */
+.sku-workbench .sku-spec-addrow .sku-spec-values {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sku-workbench #specNewValueInput { width: 190px; }
+
+.sku-workbench .sku-spec-newinput:disabled {
+    border-color: #e6e9ef;
+    background: #fafafa;
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+.sku-workbench .sku-spec-addslot { display: inline-flex; }
+
+.sku-workbench .sku-spec-option.is-disabled {
+    border-style: dashed;
+    border-color: #e6e9ef;
+    background: #fafafa;
+    color: #c0c4cc;
+    cursor: not-allowed;
+}
+
+.sku-workbench .sku-picked-editor {
+    border: 1px solid #dbe8ff;
+    border-radius: 12px;
+    background: #f8fbff;
+    padding: 16px;
+    margin-bottom: 12px;
+}
+
+.sku-workbench .sku-editor-empty,
+.sku-workbench .sku-editor-hint {
+    color: #909399;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.sku-workbench .sku-editor-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+    font-size: 13px;
+}
+
+.sku-workbench .sku-editor-head .table-btn {
+    margin-left: auto;
+}
+
+.sku-workbench .sku-supplier-card {
+    border: 1px solid #ebeef5;
+    border-radius: 12px;
+    background: #fff;
+    padding: 16px 18px;
+    margin-bottom: 12px;
+}
+
+/* 卡头：标题靠左 */
+.sku-workbench .sku-supplier-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    color: #303133;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+/* 供应商报价平铺卡
+   配色与结构完全对齐 goods 规格区的 .vs-supplier-price-card
+   所有供应商横向平铺在同一行，每张卡固定宽度，不随数量拉伸 */
+.sku-workbench .skv-list {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+}
+
+.sku-workbench .skv-card {
+    flex: 0 0 210px;
+    width: 210px;
+    max-width: 210px;
+    border: 1px solid #dbeafe;
+    border-radius: 8px;
+    background: #f8fbff;
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+}
+
+.sku-workbench .skv-card:hover {
+    border-color: #93c5fd;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, .12);
+}
+
+/* 供应商名：浅蓝底条 + 深蓝粗字 */
+.sku-workbench .skv-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 8px;
+    background: #e0f2fe;
+    border-bottom: 1px solid #dbeafe;
+}
+
+.sku-workbench .skv-name {
+    color: #0369a1;
+    font-size: 13px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 报价行：label 左、金额右 */
+.sku-workbench .skv-rows {
+    padding: 5px 8px;
+    display: grid;
+    gap: 3px;
+}
+
+/* 销售价卡：绿色调，跟供应商蓝卡区分开，一眼看出是另一个东西 */
+.sku-workbench .skv-card.skv-sale {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+    cursor: pointer;
+}
+
+.sku-workbench .skv-card.skv-sale:hover {
+    border-color: #6ee7b7;
+}
+
+.sku-workbench .skv-card.skv-sale .skv-head {
+    background: #dcfce7;
+    border-bottom-color: #bbf7d0;
+}
+
+.sku-workbench .skv-card.skv-sale .skv-name {
+    color: #15803d;
+}
+
+.sku-workbench .skv-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0;
+    margin: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.sku-workbench .skv-label {
+    color: #64748b;
+    flex: none;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: visible;
+}
+
+.sku-workbench .skv-val {
+    color: #dc2626;
+    font-size: 13px;
+    font-weight: 700;
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* 对外展示标记：跟供应商弹窗里的「外」样式保持一致 */
+.sku-workbench .skv-ext-badge {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 1px 4px;
+    border: 1px solid #bfdbfe;
+    border-radius: 3px;
+    background: #eff6ff;
+    color: #3b82f6;
+    font-size: 10px;
+    font-weight: 400;
+    line-height: 1.4;
+    vertical-align: 1px;
+}
+
+/* 不支持该票种 / 未报价：灰字弱化，和真实报价区分开 */
+.sku-workbench .skv-val.na {
+    color: #b0b7c3;
+    font-size: 13px;
+    font-weight: 400;
+}
+
+.sku-workbench .sku-card-grid {
+    display: grid;
+    gap: 8px 12px;
+}
+
+.sku-workbench .sku-card-grid.cols-1 {
+    grid-template-columns: 1fr;
+}
+
+/* 标签在左、输入框在右的横排字段 */
+.sku-workbench .sku-inline-field {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.sku-workbench .sku-inline-field > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #606266;
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+.sku-workbench .sku-inline-field > span svg {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    color: #2b7de9;
+}
+
+.sku-workbench .sku-inline-field input,
+.sku-workbench .sku-inline-field select {
+    width: 100%;
+    height: 32px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    padding: 0 9px;
+    color: #303133;
+    background: #fff;
+    font-size: 12px;
+    outline: none;
+}
+
+.sku-workbench .sku-inline-field input::placeholder {
+    color: #c0c4cc;
+}
+
+.sku-workbench .sku-inline-field input.dirty,
+.sku-workbench .sku-inline-field select.dirty {
+    background: #fffaf0;
+    border-color: #e6a23c;
+}
+
+.sku-workbench .sku-inline-field input:focus,
+.sku-workbench .sku-inline-field select:focus {
+    border-color: #2b7de9;
+}
+
+.sku-workbench .sku-inline-field input:disabled {
+    background: #f5f7fa;
+    color: #909399;
+}
+
+.sku-workbench .table-btn {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 3px;
+    border: 1px solid #dcdfe6;
+    background: #fff;
+    color: #606266;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.sku-workbench .table-btn.primary {
+    background: #2b7de9;
+    border-color: #2b7de9;
+    color: #fff;
+}
+
+.sku-workbench .status-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 11px;
+    background: #f0f9eb;
+    color: #67c23a;
+}
+
+.sku-workbench .status-badge.off {
+    background: #f4f4f5;
+    color: #909399;
+}
+
+/* 统一放大字号与图片展示 */
+.sku-workbench {
+    font-size: 15px;
+}
+
+.sku-workbench .detail-head .crumb {
+    font-size: 14px;
+}
+
+.sku-workbench .sku-price-box {
+    padding: 10px 18px;
+}
+
+.sku-workbench .sku-price-label {
+    font-size: 14px;
+}
+
+.sku-workbench .sku-price-value {
+    font-size: 21px;
+}
+
+.sku-workbench .main-panel {
+    font-size: 14px;
+}
+
+.sku-workbench .sku-toolbar {
+    font-size: 13px;
+    padding: 12px 16px;
+}
+
+.sku-workbench .table-btn {
+    font-size: 13px;
+    height: 32px;
+    padding: 0 12px;
+}
+
+.sku-workbench .status-badge {
+    font-size: 13px;
+}
+
+.sku-workbench .empty {
+    font-size: 14px;
+}
+
+/* 新增 / 批量修改弹窗 */
+.sku-workbench .sku-modal-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, 0.35);
+}
+
+.sku-workbench .sku-modal {
+    width: 440px;
+    max-width: calc(100vw - 40px);
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18);
+    overflow: hidden;
+}
+
+.sku-workbench .sku-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #1f2d3d;
+    border-bottom: 1px solid #ebeef5;
+}
+
+.sku-workbench .sku-modal-close {
+    border: 0;
+    background: transparent;
+    font-size: 18px;
+    line-height: 1;
+    color: #909399;
+    cursor: pointer;
+}
+
+.sku-workbench .sku-modal-body {
+    padding: 16px 18px 4px;
+}
+
+.sku-workbench .sku-modal-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 18px 16px;
+}
+
+.sku-workbench .sku-form-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    color: #606266;
+}
+
+.sku-workbench .sku-form-row > span:first-child {
+    flex: none;
+    width: 92px;
+    color: #909399;
+}
+
+.sku-workbench .sku-form-row select,
+.sku-workbench .sku-form-row input {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    border: 1px solid #dcdfe6;
+    border-radius: 3px;
+    padding: 0 8px;
+    font-size: 13px;
+    color: #303133;
+    background: #fff;
+}
+
+.sku-workbench .sku-form-tip {
+    margin: 2px 0 12px;
+    font-size: 12px;
+    color: #909399;
+    line-height: 1.6;
+}
+
+/* SKU 行标识 */
+.sku-workbench .sku-flag {
+    display: inline-block;
+    margin: 3px 2px 0 0;
+    padding: 0 5px;
+    border-radius: 3px;
+    font-size: 10px;
+    line-height: 16px;
+    background: #f4f4f5;
+    color: #909399;
+}
+
+.sku-workbench .sku-flag.new {
+    background: #ecf3ff;
+    color: #2b7de9;
+}
+
+.sku-workbench .sku-flag.changed {
+    background: #fff7e6;
+    color: #d48806;
+}
+
+.sku-workbench .sku-flag.warn {
+    background: #fef0f0;
+    color: #e4393c;
+}
+
+/* 新增/已有组合被定位时闪一下，提示改哪张卡 */
+.sku-workbench .sku-picked-editor.sku-row-flash {
+    box-shadow: 0 0 0 2px #2b7de9;
+}
+
+/* 价格历史悬浮框：挂在 body 上，避免被价格盒的 overflow 裁掉 */
+.price-history-pop {
+    position: absolute;
+    z-index: 3000;
+    min-width: 240px;
+    max-width: 340px;
+    padding: 10px 12px;
+    background: #fff;
+    border: 1px solid #f0dede;
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(80, 30, 30, .14);
+    font-size: 12px;
+    color: #5a3d3d;
+}
+.price-history-pop .price-history-title {
+    font-weight: 700;
+    color: #8d2c22;
+    margin-bottom: 6px;
+}
+.price-history-pop .price-history-row {
+    padding: 4px 0;
+    border-top: 1px dashed #f5e6e6;
+}
+.price-history-pop .price-history-row:first-of-type {
+    border-top: 0;
+}
+.price-history-pop .price-history-time {
+    color: #a08b8b;
+    font-size: 11px;
+    margin-bottom: 2px;
+}
+/* 规格 + 供应商：比时间更该被看清，但别抢价格的视觉份量 */
+.price-history-pop .price-history-ctx {
+    color: #7d6a6a;
+    font-size: 11px;
+    line-height: 1.5;
+    margin-bottom: 2px;
+}
+.price-history-pop .price-history-tag {
+    display: inline-block;
+    margin-right: 5px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+}
+.price-history-pop .price-history-tag.down {
+    color: #0b8a4b;
+    background: #e7f8ef;
+}
+.price-history-pop .price-history-tag.up {
+    color: #c02020;
+    background: #fdeaea;
+}
+.price-history-pop .price-history-empty,
+.price-history-pop .price-history-loading {
+    color: #a08b8b;
+    padding: 2px 0;
+}
+

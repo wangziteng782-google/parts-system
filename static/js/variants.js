@@ -284,7 +284,7 @@
             panel.classList.toggle('has-ref', !!refPanel);
             panel.classList.add('open');
             // 渲染内容
-            renderPanelContent();
+            await renderPanelContent();
         }
 
         // 只更新内容区域（左侧列表 + 右侧详情），不重新创建容器
@@ -866,14 +866,14 @@
         function selectPanelSupplier(priceId) {
             currentPanelPriceId = priceId;
             isNewSupplierMode = false; // 退出新增模式
-            renderPanelContent();
+            return renderPanelContent();
         }
 
         async function addPanelSupplier() {
             // 进入新增模式，显示空表单但不入库
             isNewSupplierMode = true;
             currentPanelPriceId = null;
-            renderPanelContent();
+            await renderPanelContent();
         }
 
         let supplierSaveInProgress = false;
@@ -1199,7 +1199,7 @@
                                 </div>
                                 <div id="variantSpecRows"></div>
                                 <div class="spec-config-row spec-new-row" id="specNewRow">
-                                    <div class="spec-col-name"><input id="newSpecName" placeholder="如：成色" class="spec-name-input"></div>
+                                    <div class="spec-col-name"><input id="newSpecName" placeholder="如：成色" class="spec-name-input" onkeydown="handleSpecNameKeydown(event)"></div>
                                     <div class="spec-col-values">
                                         <div class="spec-value-input-wrap">
                                             <input id="newSpecValue" placeholder="输入规格值后按 Tab 或 回车添加" class="spec-value-input" onkeydown="handleSpecValueKeydown(event)">
@@ -1239,6 +1239,10 @@
             currentVariantCombinations = cRes.ok ? await cRes.json() : [];
             selectedVariantValues = [];
             if (currentData) renderDetail(currentData);
+            // goods 工作台也要跟着刷新，规格/组合是这边改的；保留当前点选，不用重选产品
+            if (typeof window.refreshWorkbenchAfterSpecChange === 'function') {
+                await window.refreshWorkbenchAfterSpecChange();
+            }
         }
         // 新增行待保存的规格值列表
         let pendingSpecValues = [];
@@ -1284,10 +1288,11 @@
         function renderVariantCombinationList(specs, combinations) {
             const container = document.getElementById('variantCombinationList');
             if (!container) return;
-            const specNames = [...new Set([
-                ...specs.filter(item => item.values && item.values.length).map(item => item.spec_name),
-                ...combinations.flatMap(combo => (combo.specs || []).map(item => item.name)),
-            ])];
+            // 只列当前还有有效值的规格维度；已删光的维度（如整组删除的颜色）不再显示，
+            // 组合和报价仍保留在库里，只是不再用已删规格当表头
+            const specNames = [...new Set(
+                specs.filter(item => item.values && item.values.length).map(item => item.spec_name)
+            )];
             if (!combinations.length) {
                 container.innerHTML = '<div class="combination-empty">暂无规格组合</div>';
                 return;
@@ -1482,6 +1487,16 @@
                     ? '<span class="spec-locked-label" title="该规格名称由产品规则固定">固定规格</span>'
                     : `<button class="spec-edit-btn" onclick="editSpecName('${escapeHtml(s.spec_name)}')">修改</button>`}</div>
             </div>`).join('');
+        }
+        // 规格名输入框：Tab 或回车都直接跳到规格值输入框，不用鼠标点
+        function handleSpecNameKeydown(e) {
+            if (e.key !== 'Tab' && e.key !== 'Enter') return;
+            if (e.shiftKey) return;
+            const valueInput = document.getElementById('newSpecValue');
+            if (!valueInput) return;
+            e.preventDefault();
+            valueInput.focus();
+            valueInput.select();
         }
         function handleSpecValueKeydown(e) {
             if (e.key === 'Tab' || e.key === 'Enter') {

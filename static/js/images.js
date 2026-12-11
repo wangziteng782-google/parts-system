@@ -13,6 +13,8 @@
 
             const mainEl = document.getElementById('galleryMain');
             const thumbsEl = document.getElementById('galleryThumbsScroll');
+            // goods 页没有这套画廊 DOM，直接跳过，别让后续的图片增删中断
+            if (!mainEl) return;
 
             if (galleryImages.length === 0) {
                 mainEl.innerHTML = '<span class="no-img">暂无图片</span>';
@@ -68,6 +70,7 @@
         // ========== 图片网格（标签页） ==========
         function renderImageGrid(data) {
             const gridEl = document.getElementById('imageGrid');
+            if (!gridEl) return;
             let html = '';
             IMAGE_FIELDS.forEach(field => {
                 const urls = parseImageUrls(data[field]);
@@ -99,6 +102,8 @@
                 html += `</div>`;
             });
             gridEl.innerHTML = html;
+            // goods 页的图片区嵌在「产品信息」里，顺手把卡片大图也跟着刷一遍
+            if (typeof refreshGoodsGallery === 'function') refreshGoodsGallery();
         }
 
         function openLocalImageUpload(field) {

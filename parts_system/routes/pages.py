@@ -18,6 +18,18 @@ async def root_page():
     return RedirectResponse(url="/goods", status_code=302)
 
 
+@app.get("/goods-sku", response_class=HTMLResponse)
+async def goods_sku_page(request: Request):
+    """兼容旧路径，重定向到 /goods。"""
+    return RedirectResponse(url="/goods", status_code=302)
+
+
+@app.get("/goods.html", response_class=HTMLResponse, include_in_schema=False)
+async def goods_html_page(request: Request):
+    """兼容 OA 系统写死的 /goods.html 路径。"""
+    return templates.TemplateResponse(request=request, name="goods.html", context={})
+
+
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
     return FileResponse(

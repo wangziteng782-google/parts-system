@@ -3,13 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>电梯配件管理</title>
+    <title>易梯配件管理</title>
     <link rel="icon" href="/static/img/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/static/img/site-logo.png">
     <link rel="stylesheet" href="/static/css/base.css">
-<link rel="stylesheet" href="/static/css/sidebar.css?v=20261102-1">
+<link rel="stylesheet" href="/static/css/sidebar.css?v=20261212-4">
 <link rel="stylesheet" href="/static/css/product-detail.css?v=20261204-1">
 <link rel="stylesheet" href="/static/css/dialogs.css?v=20261105-1">
+<link rel="stylesheet" href="/static/css/goods.css?v=20261212-40">
 </head>
 <body>
     <aside class="classification-sidebar">
@@ -17,7 +18,6 @@
             <img class="site-brand-logo" src="/static/img/site-logo.png" alt="电梯配件管理系统">
             <div>
                 <h2>产品分类</h2>
-                <p>按 Excel 方案的三级分类筛选</p>
             </div>
         </div>
         <div class="classification-tree" id="classificationTree">
@@ -31,8 +31,8 @@
                 <h1>配件管理</h1>
                 <div class="sidebar-title-actions">
                     <a class="log-page-btn" href="/logs">操作日志</a>
-                    <a class="log-page-btn" href="/inquiries">询价记录</a>
                     <a class="log-page-btn" href="/inquiry-match">产品关联</a>
+                    <a class="log-page-btn" href="/sales-multipliers">价格系数</a>
                     <button class="add-product-btn" onclick="openProductCreate()">新增产品</button>
                 </div>
             </div>
@@ -47,12 +47,7 @@
         <div class="pagination" id="pagination"></div>
     </div>
 
-    <div class="main-content" id="mainContent">
-        <div class="empty-state">
-            <div class="icon">&#128214;</div>
-            <p>请从左侧选择一个产品查看详情</p>
-        </div>
-    </div>
+    <div class="main-content sku-workbench" id="mainContent"></div>
 
     <div class="modal-overlay" id="imageModal" onclick="closeModal()">
         <button class="imglib-modal-rotate" onclick="event.stopPropagation(); rotateImageModal()">&#8635; 旋转 90°</button>
@@ -132,7 +127,8 @@
 <script src="/static/js/state.js?v=20261102-1"></script>
 <script src="/static/js/products.js?v=20261125-5"></script>
 <script src="/static/js/product-copy.js?v=20260819-1"></script>
-<script src="/static/js/variants.js?v=20261126-4"></script>
-<script src="/static/js/images.js?v=20261118-1"></script>
+<script src="/static/js/variants.js?v=20261212-14"></script>
+<script src="/static/js/images.js?v=20261212-13"></script>
+<script src="/static/js/goods.js?v=20261212-43"></script>
 </body>
 </html>
