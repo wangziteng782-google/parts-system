@@ -1297,8 +1297,8 @@ async function init() {
                 }
                 listEl.innerHTML = data.relations.map(p => `
                     <div class="relation-list-item">
-                        <span>${escapeHtml(p.product_name || '')} ${escapeHtml(p.model ? '(' + p.model + ')' : '')}</span>
-                        <span class="relation-item-del" onclick="deleteRelation(${productId}, ${p.id})">删除</span>
+                        <span class="relation-item-name" onclick="openRelatedProduct(${p.id})" title="点击查看该产品">${escapeHtml(p.product_name || '')} ${escapeHtml(p.model ? '(' + p.model + ')' : '')}</span>
+                        <span class="relation-item-del" onclick="event.stopPropagation(); deleteRelation(${productId}, ${p.id})">删除</span>
                     </div>
                 `).join('');
             } catch (e) {
@@ -1309,6 +1309,18 @@ async function init() {
 
         let relationSelectedIds = new Set();
         let currentRelationProductId = null;
+
+        // 点关联产品直接切过去。goods 页把 selectProduct 换成了自己的工作台加载，
+        // 走 window.selectProduct 就能两边通用。
+        function openRelatedProduct(id) {
+            const target = Number(id);
+            if (!target) return;
+            if (typeof window.selectProduct === 'function') {
+                window.selectProduct(target);
+                return;
+            }
+            if (typeof selectProduct === 'function') selectProduct(target);
+        }
 
         function openRelationModal(productId, substituteModel) {
             relationSelectedIds = new Set();

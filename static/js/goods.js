@@ -557,7 +557,7 @@
         return '<div class="gallery-section sku-gallery">' +
             '<div class="gallery-thumbs-col"><div class="gallery-thumbs-scroll" id="skuGalleryThumbs">' + thumbs + '</div></div>' +
             '<div class="gallery-main-col"><div class="gallery-main"><div class="gallery-img-wrap">' +
-            prevBtn + '<img src="' + esc(current) + '" alt="商品图" id="skuGalleryMainImg">' + nextBtn +
+            prevBtn + '<img src="' + esc(current) + '" alt="商品图" id="skuGalleryMainImg" class="gallery-zoomable">' + nextBtn +
             '</div></div></div>' +
             '</div>';
     }
@@ -1024,6 +1024,15 @@
                 showImage((state.imageIndex + Number(button.getAttribute('data-gallery-nav')) + total) % total);
             });
         });
+        // 点大图放大，复用 images.js 里旧版那个带旋转的弹窗
+        const mainImg = scope.querySelector('#skuGalleryMainImg');
+        if (mainImg && typeof showModal === 'function') {
+            mainImg.addEventListener('click', function () {
+                const images = productImages();
+                const url = images[state.imageIndex] || images[0];
+                if (url) showModal(url);
+            });
+        }
     }
 
     function bindWorkbench() {

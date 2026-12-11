@@ -665,6 +665,11 @@
     max-width: 100%;
 }
 
+/* 大图可点开预览，给个可点的提示 */
+.sku-workbench .sku-gallery .gallery-img-wrap img.gallery-zoomable {
+    cursor: zoom-in;
+}
+
 .sku-workbench .sku-gallery .gallery-nav-btn {
     width: 30px;
     height: 30px;
