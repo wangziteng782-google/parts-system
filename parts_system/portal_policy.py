@@ -99,7 +99,6 @@ PORTAL_QUOTE_FIELDS = {
 }
 
 # 明确不给门户的 SKU 字段：
-#   purchase_shipping = 采购运费，成本侧
 #   invoice_company   = 开票类型及单位，成本侧
 #   tax_rate          = 税率，成本侧
 #   supplier          = 供应商，商业机密
@@ -107,7 +106,6 @@ PORTAL_QUOTE_FIELDS = {
 PORTAL_QUOTE_DENY = {
     "supplier",
     "is_external_visible",
-    "purchase_shipping",
     "invoice_company",
     "tax_rate",
     "update_time",

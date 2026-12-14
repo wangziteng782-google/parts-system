@@ -1005,7 +1005,6 @@
                 no_tax_price: noTaxPrice,
                 purchase_special_invoice: specialPrice,
                 purchase_general_invoice: normalPrice,
-                purchase_shipping: null,
                 freight_remark: freightRemark || null,
                 freight_note: freightNote,
                 warranty_time: warrantyTime,
@@ -1167,14 +1166,13 @@
                 'fv-purchase_general_invoice',
                 (!cap || cap.is_normal) ? supplierInvoicePriceText(row.purchase_general_invoice) : '不支持'
             );
-            setVariantText('fv-purchase_shipping', row.purchase_shipping);
             setVariantText('fv-shipping_origin', row.shipping_origin);
             setVariantText('fv-shipping_time', row.shipping_time);
             hint.textContent = `当前：${row.specs.map(spec => spec.name + '=' + spec.value).join('，')}；供应商：${row.supplier}`;
         }
 
         const VARIANT_NUMBER_FIELDS = new Set([
-            'purchase_special_invoice','purchase_general_invoice','purchase_shipping','retail_price'
+            'purchase_special_invoice','purchase_general_invoice','retail_price'
         ]);
 
 
@@ -1398,7 +1396,6 @@
         const MANAGER_PRICE_INPUTS = {
             retail_price:'variantRetailPrice',
             purchase_special_invoice:'variantPurchaseSpecialInvoice', purchase_general_invoice:'variantPurchaseGeneralInvoice',
-            purchase_shipping:'variantPurchaseShipping',
             shipping_origin:'variantShippingOrigin', shipping_time:'variantShippingTime'
         };
 
@@ -1709,7 +1706,6 @@
                 oa_supplier_id: oaSupplierId,
                 retail_price:numberOrNull('variantRetailPrice'),
                 purchase_special_invoice:numberOrNull('variantPurchaseSpecialInvoice'),purchase_general_invoice:numberOrNull('variantPurchaseGeneralInvoice'),
-                purchase_shipping:numberOrNull('variantPurchaseShipping'),
                 shipping_origin:document.getElementById('variantShippingOrigin').value.trim(),shipping_time:document.getElementById('variantShippingTime').value.trim()};
             const res=await fetch(`/api/products/${currentProductId}/variant-prices`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
             if(!res.ok){showToast('供应商价格保存失败','error');return;} await loadVariantManager(); showToast('供应商价格已保存','success');

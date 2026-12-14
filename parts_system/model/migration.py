@@ -348,13 +348,14 @@ def ensure_product_spec_required_rules(conn):
 
 
 def ensure_parts_purchase_columns_removed(conn):
-    """删除 parts 主表上已废弃的四个采购字段，价格仍保留在 product_variant_prices。"""
+    """删除 parts 主表上已废弃的采购字段和质保字段，价格仍保留在 product_variant_prices。"""
     cursor = conn.cursor()
     deprecated = (
         "purchase_cost",
         "purchase_special_invoice",
         "purchase_general_invoice",
         "purchase_shipping",
+        "warranty",
     )
     for col_name in deprecated:
         cursor.execute("SHOW COLUMNS FROM parts LIKE %s", (col_name,))
@@ -409,7 +410,6 @@ def ensure_product_variant_tables(conn):
             no_tax_price DECIMAL(14,2) NULL COMMENT '采购价-不含票',
             purchase_special_invoice DECIMAL(14,2) NULL COMMENT '采购价-含专票',
             purchase_general_invoice DECIMAL(14,2) NULL COMMENT '采购价-含普票',
-            purchase_shipping DECIMAL(14,2) NULL COMMENT '采购运费/含运费',
             freight_remark VARCHAR(255) NULL COMMENT '运费口径：含运费/不含运费',
             freight_note VARCHAR(500) NULL COMMENT '运费备注说明（与运费口径分开存，含/不含运费都可填）',
             retail_price DECIMAL(14,2) NULL COMMENT '销售价格',
@@ -477,11 +477,12 @@ def ensure_product_variant_tables(conn):
             f"ALTER TABLE product_variant_prices MODIFY COLUMN {col_name} "
             f"DECIMAL(14,2) NULL COMMENT '{comment}'"
         )
-    # 删除统一价字段 purchase_cost（已废弃）
-    cursor.execute("SHOW COLUMNS FROM product_variant_prices LIKE 'purchase_cost'")
-    if cursor.fetchone():
-        logger.info("[数据库迁移] product_variant_prices 删除 purchase_cost 字段")
-        cursor.execute("ALTER TABLE product_variant_prices DROP COLUMN purchase_cost")
+    # 删除已废弃的采购运费字段
+    for col_name in ("purchase_cost", "purchase_shipping"):
+        cursor.execute("SHOW COLUMNS FROM product_variant_prices LIKE %s", (col_name,))
+        if cursor.fetchone():
+            logger.info(f"[数据库迁移] product_variant_prices 删除 {col_name} 字段")
+            cursor.execute(f"ALTER TABLE product_variant_prices DROP COLUMN {col_name}")
     # 运费备注拆字段：freight_remark 历史上混存了口径和备注原文，
     # 非「含运费/不含运费」的值本质是备注，搬到 freight_note，口径归一回两值（只搬一次）
     cursor.execute(

@@ -232,7 +232,6 @@ FIELD_LABELS = {
     "product_type": "产品分类",
     "product_brand": "产品品牌",
     "model": "型号",
-    "warranty": "质保",
     "applicable_elevator_brand": "适用电梯品牌",
     "nature": "性质",
     "substitute_model": "替代型号",
@@ -263,14 +262,14 @@ IMAGE_FIELDS = [
 
 CREATE_PRODUCT_FIELDS = [
     "product_name", "product_brand", "model",
-    "warranty", "applicable_elevator_brand", "nature",
+    "applicable_elevator_brand", "nature",
     "substitute_model", "precautions", "product_type",
     "technical_params", "remark", "remark_2",
 ] + IMAGE_FIELDS
 
 MAIN_FIELDS = [
     "sku_code", "product_name", "product_brand", "model",
-    "warranty", "applicable_elevator_brand", "nature",
+    "applicable_elevator_brand", "nature",
     "substitute_model", "precautions", "category", "technical_params",
     "remark", "daily_cutoff_time",
     "quote_validity", "shipping_origin", "shipping_time", "remark_2",

@@ -411,7 +411,6 @@
             no_tax_price: row.no_tax_price ?? null,
             purchase_special_invoice: row.purchase_special_invoice ?? null,
             purchase_general_invoice: row.purchase_general_invoice ?? null,
-            purchase_shipping: row.purchase_shipping ?? null,
             freight_remark: row.freight_remark || null,
             freight_note: row.freight_note || null,
             retail_price: row.retail_price ?? null,
@@ -598,8 +597,6 @@
             editableCell('model', esc(metaText(product.model))) + '</span>' +
             '<span><span class="meta-label">产品品牌：</span>' +
             editableCell('product_brand', esc(metaText(product.product_brand))) + '</span>' +
-            '<span><span class="meta-label">质保：</span>' +
-            editableCell('warranty', esc(metaText(product.warranty))) + '</span>' +
             '<span><span class="meta-label">适用电梯品牌：</span>' +
             editableCell('applicable_elevator_brand', esc(metaText(product.applicable_elevator_brand))) +
             '</span>' +

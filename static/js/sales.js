@@ -400,7 +400,6 @@ function renderSalesDetailInfo(item, source, sourceLabel, quote = null) {
             ['报价有效期', quote?.expire_date],
             ['每日截单时间', quote?.daily_order_time],
             ['报价时间', quote?.quote_time],
-            ['采购运费', quote ? detailAmountText(quote.purchase_shipping) : ''],
             ['开票类型及单位', quote?.invoice_company],
             ['税率', quote?.tax_rate],
             ['更新人', item.updater || item.filler],
@@ -997,7 +996,6 @@ function openSalesProductDetail(index) {
     setSalesDetailMeta('salesDetailModelItem', 'salesDetailModel', item.model);
     setSalesDetailMeta('salesDetailBrandItem', 'salesDetailBrand', item.product_brand);
     setSalesDetailMeta('salesDetailCategoryItem', 'salesDetailCategory', item.product_type);
-    setSalesDetailMeta('salesDetailWarrantyItem', 'salesDetailWarranty', item.warranty);
     setSalesDetailText('salesDetailSubstitute', detailValue(item.substitute_model));
     // 配件库三种价格各取各的原始值：不含票用 no_tax_price，避免拿含票价兜底后标签对不上
     const noTaxForDetail = isInquiry ? item.display_price
@@ -1011,9 +1009,6 @@ function openSalesProductDetail(index) {
     );
     // 配件库的价格标签由 setSalesDetailPrices 按实际兜底情况决定，这里只处理询价来源
     if (isInquiry) setSalesDetailText('salesDetailPriceLabel', '销售参考价');
-    // 配件库的质保、发货地统一放在上面的「服务」行，这里不再重复
-    const warrantyItem = document.getElementById('salesDetailWarrantyItem');
-    if (warrantyItem && !isInquiry) warrantyItem.hidden = true;
     const substituteWrap = document.getElementById('salesDetailSubstituteWrap');
     if (substituteWrap) {
         const text = detailValue(document.getElementById('salesDetailSubstitute')?.textContent);

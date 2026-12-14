@@ -1090,7 +1090,6 @@ async function init() {
                 <div class="product-meta">
                     <span><span class="meta-label">型号：</span><span class="meta-value field-value" id="fv-model" onclick="editField('model')">${escapeHtml(data.model || '无型号')}</span></span>
                     <span><span class="meta-label">产品品牌：</span><span class="meta-value field-value" id="fv-product_brand" onclick="editField('product_brand')">${escapeHtml(data.product_brand || '无品牌')}</span></span>
-                    <span><span class="meta-label">质保：</span><span class="meta-value field-value" id="fv-warranty" onclick="editField('warranty')">${escapeHtml(data.warranty || '无')}</span></span>
                     <span><span class="meta-label">适用电梯品牌：</span><span class="meta-value field-value" id="fv-applicable_elevator_brand" onclick="editField('applicable_elevator_brand')">${escapeHtml(data.applicable_elevator_brand || '无')}</span></span>
                 </div>
                 <div class="product-tags">

@@ -250,7 +250,6 @@ def build_purchase_prices(rows) -> dict:
         "no_tax_price": no_tax_price,
         "purchase_special_invoice": None,
         "purchase_general_invoice": None,
-        "purchase_shipping": dec(newest.get("post_fee_purchase")),
     }
     # 含税价按开票单位落列，能开专票、普票的两种都写同一个价
     for row in sorted(taxed, key=lambda item: int(item.get("id") or 0), reverse=True):
@@ -380,17 +379,16 @@ def import_spu(cur, rows: list, part_id: int = None) -> str:
     if part_id is None:
         cur.execute(
             """INSERT INTO parts
-                   (sku_code, product_name, product_brand, model, product_type, warranty,
+                   (sku_code, product_name, product_brand, model, product_type,
                     shipping_origin, remark, technical_params, status, pricing_mode, variant_groups_initialized,
                     modification_completed, actual_photos, filler, update_time_2)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,2,1,1,%s,'外部导入',NOW())""",
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,2,1,1,%s,'外部导入',NOW())""",
             (
                 sku_code,
                 _most_common([_clean(row.get("goods_name")) for row in rows]) or goods_spec,
                 brands[0] if len(brands) == 1 else None,
                 goods_spec or None,
                 product_type or None,
-                _warranty_text(first.get("warranty_month")) or None,
                 _clean(first.get("warehouse")) or None,
                 _build_remark(first) or None,
                 _build_technical_params(first) or None,
@@ -454,9 +452,9 @@ def import_spu(cur, rows: list, part_id: int = None) -> str:
             cur.execute(
                 """INSERT INTO product_variant_prices
                        (part_id, variant_group_id, supplier, no_tax_price,
-                        purchase_special_invoice, purchase_general_invoice, purchase_shipping,
+                        purchase_special_invoice, purchase_general_invoice,
                         external_price_fields, is_default, warranty_time, shipping_origin)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,NULL,1,%s,%s)""",
+                   VALUES (%s,%s,%s,%s,%s,%s,NULL,1,%s,%s)""",
                 (
                     part_id,
                     variant_group_id,
@@ -464,7 +462,6 @@ def import_spu(cur, rows: list, part_id: int = None) -> str:
                     prices["no_tax_price"],
                     prices["purchase_special_invoice"],
                     prices["purchase_general_invoice"],
-                    prices["purchase_shipping"],
                     _warranty_text(first.get("warranty_month")) or None,
                     _clean(newest.get("warehouse")) or None,
                 ),
