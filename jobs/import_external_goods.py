@@ -76,12 +76,13 @@ SELECT id, goods_type_name, goods_type, factory, goods_name, goods_spec,
  FROM yh_goods
  WHERE delete_time IS NULL
  {type_filter}
+ {id_filter}
  ORDER BY id DESC
  {limit_clause}
 """
 
 
-def load_from_oa(limit=None, goods_type=None):
+def load_from_oa(limit=None, goods_type=None, goods_ids=None):
     """直连 OA 库拉商品，等价于 /admin/Goods/list 接口的数据。"""
     config = dict(OA_DB)
     config.setdefault("cursorclass", pymysql.cursors.DictCursor)
@@ -90,12 +91,16 @@ def load_from_oa(limit=None, goods_type=None):
     if goods_type is not None:
         type_filter = "AND goods_type = %s"
         params.append(goods_type)
+    id_filter = ""
+    if goods_ids:
+        id_filter = "AND id IN (" + ",".join(["%s"] * len(goods_ids)) + ")"
+        params.extend(int(item) for item in goods_ids)
     limit_clause = ""
     if limit:
         limit_clause = "LIMIT %s"
         params.append(limit)
 
-    sql = OA_GOODS_SQL.format(type_filter=type_filter, limit_clause=limit_clause)
+    sql = OA_GOODS_SQL.format(type_filter=type_filter, id_filter=id_filter, limit_clause=limit_clause)
     conn = pymysql.connect(**config)
     try:
         cur = conn.cursor()
@@ -160,9 +165,56 @@ NAME_SPEC = "名称"
 BRAND_SPEC = "品牌"
 TIER_SPEC = "阶梯价"
 WAREHOUSE_SPEC = "发货仓"
+REMARK_SPEC = "备注"
 UNKNOWN_BRAND = "未标注"
 UNKNOWN_TIER = "未标注"
 UNKNOWN_WAREHOUSE = "未标注"
+UNKNOWN_REMARK = "未标注"
+
+
+def _price_key(row) -> tuple:
+    """售价 + 含税价一起比：售价相同但含税价不同的也是两条不同报价（如 QJB2500）。"""
+    return (_clean(row.get("goods_price")), _clean(row.get("purchase_price_has_tax")))
+
+
+def _conflict_remarks(rows, dims) -> bool:
+    """按现有维度分组后仍有「同供应商同仓同口径多价」，且备注能一一区分这些价时，才用备注拆 SKU。
+
+    备注为空或无法一一对应的冲突拆不开，不启用该维度。
+    """
+    buckets: dict[tuple, list] = {}
+    for row in rows:
+        key = (
+            _clean(row.get("goods_name")) if NAME_SPEC in dims else "",
+            _clean(row.get("factory")) if BRAND_SPEC in dims else "",
+            _clean(row.get("tiered_pricing")) if TIER_SPEC in dims else "",
+            _clean(row.get("warehouse")) if WAREHOUSE_SPEC in dims else "",
+        )
+        buckets.setdefault(key, []).append(row)
+    for group in buckets.values():
+        if len(group) < 2:
+            continue
+        by_supplier: dict[tuple, list] = {}
+        for row in group:
+            supplier_key = (
+                _clean(row.get("supplier")),
+                _clean(row.get("warehouse")),
+                str(row.get("quotation_type", "")),
+            )
+            by_supplier.setdefault(supplier_key, []).append(row)
+        for sub in by_supplier.values():
+            prices = {_price_key(row) for row in sub}
+            if len(prices) < 2:
+                continue
+            remarks = [_clean(row.get("remark")) for row in sub]
+            if any(not remark for remark in remarks):
+                continue
+            price_by_remark: dict[str, set] = {}
+            for row in sub:
+                price_by_remark.setdefault(_clean(row.get("remark")), set()).add(_price_key(row))
+            if len(price_by_remark) == len(prices) and all(len(values) == 1 for values in price_by_remark.values()):
+                return True
+    return False
 
 
 def _clean(value) -> str:
@@ -306,6 +358,7 @@ def import_spu(cur, rows: list, part_id: int = None) -> str:
     - 组内阶梯价（OA tiered_pricing）有多个不同值：阶梯价作为规格，每个阶梯一个 SKU
     - 组内发货仓（OA warehouse）有多个不同值：发货仓作为规格，每个仓库一个 SKU
       （同品牌同供应商在不同仓库价格不同，不拆会出现同一供应商多条报价）
+    - 同供应商同仓同开票口径仍有多个售价：备注（OA remark）作为规格再拆，如 1-9个 / 10个以下
     - 型号为空：同名同品牌聚合成一个 SPU，规格值用阶梯价，没有阶梯价则用「默认」
     """
     if not rows:
@@ -313,6 +366,12 @@ def import_spu(cur, rows: list, part_id: int = None) -> str:
 
     first = rows[0]
     goods_spec = _clean(first.get("goods_spec"))
+    # 同一 SPU 下可能有多个型号（如 定制CPU滴胶卡-500张以上/以下），型号本身作为规格维度
+    specs = []
+    for row in rows:
+        spec = _clean(row.get("goods_spec"))
+        if spec and spec not in specs:
+            specs.append(spec)
     names, brands = [], []
     for row in rows:
         name = _clean(row.get("goods_name"))
@@ -344,7 +403,16 @@ def import_spu(cur, rows: list, part_id: int = None) -> str:
         if warehouse and warehouse not in warehouses:
             warehouses.append(warehouse)
 
+    # 同供应商同仓同口径仍有多个售价（如 1-9个 / 10个以下），把备注当规格再拆一层
+    remarks = []
+    for row in rows:
+        remark = _clean(row.get("remark"))
+        if remark not in remarks:
+            remarks.append(remark)
+
     dims = []
+    if len(specs) > 1:
+        dims.append(SPEC_NAME)
     if len(names) > 1:
         dims.append(NAME_SPEC)
     if len(brands) > 1:
@@ -353,6 +421,8 @@ def import_spu(cur, rows: list, part_id: int = None) -> str:
         dims.append(TIER_SPEC)
     if len(warehouses) > 1:
         dims.append(WAREHOUSE_SPEC)
+    if len(remarks) > 1 and _conflict_remarks(rows, dims):
+        dims.append(REMARK_SPEC)
 
     skus: dict[tuple, list] = {}
     for row in rows:
@@ -360,11 +430,15 @@ def import_spu(cur, rows: list, part_id: int = None) -> str:
         brand = _clean(row.get("factory")) or UNKNOWN_BRAND
         tier = _clean(row.get("tiered_pricing")) or UNKNOWN_TIER
         warehouse = _clean(row.get("warehouse")) or UNKNOWN_WAREHOUSE
+        remark = _clean(row.get("remark")) or UNKNOWN_REMARK
+        spec = _clean(row.get("goods_spec")) or UNKNOWN_TIER
         key = (
+            spec if SPEC_NAME in dims else "",
             name if NAME_SPEC in dims else "",
             brand if BRAND_SPEC in dims else "",
             tier if TIER_SPEC in dims else "",
             warehouse if WAREHOUSE_SPEC in dims else "",
+            remark if REMARK_SPEC in dims else "",
         )
         skus.setdefault(key, []).append(row)
 
@@ -387,7 +461,7 @@ def import_spu(cur, rows: list, part_id: int = None) -> str:
                 sku_code,
                 _most_common([_clean(row.get("goods_name")) for row in rows]) or goods_spec,
                 brands[0] if len(brands) == 1 else None,
-                goods_spec or None,
+                None if len(specs) > 1 else (goods_spec or None),
                 product_type or None,
                 _clean(first.get("warehouse")) or None,
                 _build_remark(first) or None,
@@ -414,9 +488,11 @@ def import_spu(cur, rows: list, part_id: int = None) -> str:
         return spec_cache[key]
 
     sale_prices = []
-    for (sku_name, sku_brand, sku_tier, sku_warehouse), sku_rows in skus.items():
+    for (sku_spec, sku_name, sku_brand, sku_tier, sku_warehouse, sku_remark), sku_rows in skus.items():
         if dims:
             values = []
+            if SPEC_NAME in dims:
+                values.append((SPEC_NAME, sku_spec or goods_spec))
             if NAME_SPEC in dims:
                 values.append((NAME_SPEC, sku_name or UNKNOWN_BRAND))
             if BRAND_SPEC in dims:
@@ -425,6 +501,8 @@ def import_spu(cur, rows: list, part_id: int = None) -> str:
                 values.append((TIER_SPEC, sku_tier or UNKNOWN_TIER))
             if WAREHOUSE_SPEC in dims:
                 values.append((WAREHOUSE_SPEC, sku_warehouse or UNKNOWN_WAREHOUSE))
+            if REMARK_SPEC in dims:
+                values.append((REMARK_SPEC, sku_remark or UNKNOWN_REMARK))
         else:
             # 无型号且名称未参与拆分时，规格值会是空串，兜底成「规格 / 默认」
             spec_value = (goods_spec or sku_name).strip()
@@ -498,6 +576,7 @@ def main():
     parser.add_argument("--goods-type", type=int, choices=(0, 1, 2), help="只导某类：2=爆品，1=全品")
     parser.add_argument("--env", choices=("test", "prod"), default="test")
     parser.add_argument("--limit", type=int, default=None, help="只处理前 N 条，试跑用")
+    parser.add_argument("--goods-id", action="append", default=[], help="只处理指定 OA 商品 id，可重复")
     parser.add_argument("--dry-run", action="store_true", help="只校验不写库")
     args = parser.parse_args()
 
@@ -505,7 +584,7 @@ def main():
         sys.exit("必须指定 --from-oa 或 --file")
 
     if args.from_oa:
-        items = load_from_oa(args.limit, args.goods_type)
+        items = load_from_oa(args.limit, args.goods_type, args.goods_id)
         source_label = "OA yh_goods" + (
             f" / {GOODS_TYPE_NAMES.get(args.goods_type, args.goods_type)}" if args.goods_type is not None else ""
         )

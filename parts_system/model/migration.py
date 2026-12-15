@@ -623,6 +623,67 @@ def ensure_product_variant_tables(conn):
         conn.commit()
 
 
+def ensure_sales_multiplier_tables(conn):
+    """销售价系数配置表。
+
+    一个 scope 一行，从宽到细四级：
+      default       全局默认
+      category      产品分类（product_type 细类 / category 大类）
+      product_name  产品名称
+      part          SPU（一个 parts 记录，即一个型号的全部规格）
+      sku           SKU（parts 下的一个规格组合，scope_value 存 variant_group_id）
+    匹配优先级 sku > part > product_name > category > default，取命中的最具体一层。
+    """
+    cursor = conn.cursor()
+    cursor.execute(
+        """CREATE TABLE IF NOT EXISTS sales_price_multipliers (
+            id INT NOT NULL AUTO_INCREMENT COMMENT '系数配置ID',
+            scope VARCHAR(20) NOT NULL COMMENT '生效范围：default/category/product_name/part/sku',
+            scope_value VARCHAR(255) NOT NULL COMMENT '范围取值；default 固定存 *；sku 存 variant_group_id',
+            part_id INT NULL COMMENT 'SPU 归属，scope=sku 时用来定位是哪个商品的哪个规格',
+            multiplier DECIMAL(6,4) NOT NULL COMMENT '销售价系数',
+            remark VARCHAR(255) NULL COMMENT '备注',
+            is_enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用：1启用，0停用',
+            update_user VARCHAR(100) NULL COMMENT '最后修改人',
+            update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后修改时间',
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_sales_multiplier_scope (scope, scope_value),
+            KEY idx_sales_multiplier_part (part_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='销售价系数配置：按分类/产品名/SPU/SKU 覆盖默认系数'"""
+    )
+    # 表注释也补上 sku，别让人看 DDL 以为只有四个维度
+    cursor.execute(
+        "ALTER TABLE sales_price_multipliers COMMENT='销售价系数配置：按分类/产品名/SPU/SKU 覆盖默认系数'"
+    )
+    # 老库补列：part_id 是后加的，已建好的表要 ALTER
+    cursor.execute("SHOW COLUMNS FROM sales_price_multipliers LIKE 'part_id'")
+    if not cursor.fetchone():
+        cursor.execute(
+            "ALTER TABLE sales_price_multipliers "
+            "ADD COLUMN part_id INT NULL COMMENT 'SPU 归属，scope=sku 时用' AFTER scope_value"
+        )
+        logger.info("[数据库迁移] sales_price_multipliers.part_id 已补列")
+    # 老库的 scope 注释还写着四个维度，补成五个，避免看 DDL 时以为没有 sku
+    cursor.execute(
+        "ALTER TABLE sales_price_multipliers MODIFY COLUMN scope VARCHAR(20) NOT NULL "
+        "COMMENT '生效范围：default/category/product_name/part/sku'"
+    )
+    # 默认系数落一行，保证页面随时有兜底值；沿用历史上写死的 1.15
+    cursor.execute(
+        "INSERT IGNORE INTO sales_price_multipliers (scope, scope_value, multiplier, remark) "
+        "VALUES ('default', '*', 1.1500, '默认系数（未命中分类/产品名/SPU/SKU 时使用）')"
+    )
+    # 沿用历史上写死的产品名系数，避免 92 个商品（制动器 87 + 梯级链 5）
+    # 从 1.10 静默跳到默认 1.15 而涨价。主管可在页面里改。
+    cursor.execute(
+        "INSERT IGNORE INTO sales_price_multipliers (scope, scope_value, multiplier, remark) VALUES "
+        "('product_name', '制动器', 1.1000, '沿用历史硬编码系数'), "
+        "('product_name', '梯级链', 1.1000, '沿用历史硬编码系数')"
+    )
+    conn.commit()
+    logger.info("[数据库迁移] sales_price_multipliers 已就绪")
+
+
 def _ensure_inquiry_column(cursor, table, column, ddl_suffix):
     cursor.execute(f"SHOW COLUMNS FROM {table} LIKE '{column}'")
     if cursor.fetchone():

@@ -19,19 +19,26 @@ from ..auth import get_current_user, get_current_user_id
 from ..feedback import FEEDBACK_TYPE_LABELS
 from ..config import IMAGE_FIELDS, logger
 from ..model import get_db
+from ..multipliers import resolve_multiplier
 from ..util import parse_image_urls
 
 
-# 配件库销售价系数。匹配优先级：产品名称 > 产品分类 > 默认系数。
-# 后续扩展时只需要在对应字典中增加“名称: 系数”。
-SALES_PRODUCT_NAME_MULTIPLIERS = {
-    "制动器": Decimal("1.10"),
-    "梯级链": Decimal("1.10"),
-}
-# 后续扩展时只需要在对应字典中增加“分类: 系数”。
-SALES_PRODUCT_TYPE_MULTIPLIERS = {}
-# 默认系数
-DEFAULT_SALES_PRICE_MULTIPLIER = Decimal("1.15")
+# ============================================================
+# /api/sales/products 查询执行顺序
+# 函数上方的【查询步骤 N】就是调用顺序；算价时会进入【系数步骤 A~D】。
+# 1  sales_products                 入口：校验分页/排序，串起全流程
+# 2  _fetch_parts_products          拼条件，取商品主行
+# 3  _fetch_parts_rows              执行 SQL 取 parts 行
+# 4  _collect_single_prices         单规格：带出唯一 variant_group_id
+# 5  _collect_variant_bounds        多规格：逐 SKU 算价后取 min/max
+# 6  _build_parts_item              按规格数量组装展示价格
+# 7  价格计算                       7-1 乘系数 / 7-2 原样 / 7-3 正数乘 / 7-4 零价标记
+# 8  _sales_price_multiplier        销售侧系数适配层
+# 9  _fetch_variant_combinations    批量补规格组合
+# 10 _merge_sales_items/_sort_value 按展示价排序、分页
+# 11 _record_sales_query            记录查询日志
+# 系数链路见 parts_system/multipliers.py 的【系数步骤 A~D】。
+# ============================================================
 
 # 定价模式 2：对外展示类型 → 销售价字段
 RETAIL_PRICE_COLUMNS = {
@@ -58,18 +65,23 @@ class SalesInquiryLinkRequest(BaseModel):
     variant_group_id: Optional[str] = None
 
 
-def _sales_price_multiplier(product_name, product_type) -> Decimal:
-    """按产品名称、产品分类依次匹配销售价系数。"""
-    normalized_name = str(product_name or "").strip()
-    normalized_type = str(product_type or "").strip()
-    if normalized_name in SALES_PRODUCT_NAME_MULTIPLIERS:
-        return SALES_PRODUCT_NAME_MULTIPLIERS[normalized_name]
-    if normalized_type in SALES_PRODUCT_TYPE_MULTIPLIERS:
-        return SALES_PRODUCT_TYPE_MULTIPLIERS[normalized_type]
-    return DEFAULT_SALES_PRICE_MULTIPLIER
+# 【查询步骤 8】销售侧系数适配层：把商品/SKU 上下文交给统一 resolver，只返回系数值。
+def _sales_price_multiplier(product_name, product_type, part_id=None, product_category=None,
+                            variant_group_id=None) -> Decimal:
+    """按 SKU > 单品(SPU) > 产品名称 > 产品分类 > 默认 的顺序取销售价系数。"""
+    multiplier, _scope = resolve_multiplier(
+        part_id=part_id,
+        product_name=product_name,
+        product_type=product_type,
+        product_category=product_category,
+        variant_group_id=variant_group_id,
+    )
+    return multiplier
 
 
-def _display_price(cost, product_name=None, product_type=None) -> Optional[str]:
+# 【查询步骤 7-1】成本价乘命中系数并四舍五入到 2 位；空值/负数返回 None。
+def _display_price(cost, product_name=None, product_type=None, part_id=None, product_category=None,
+                   variant_group_id=None) -> Optional[str]:
     if cost is None or str(cost).strip() == "":
         return None
     try:
@@ -78,14 +90,13 @@ def _display_price(cost, product_name=None, product_type=None) -> Optional[str]:
         return None
     if amount < 0:
         return None
-    return str(
-        (amount * _sales_price_multiplier(product_name, product_type)).quantize(
-            Decimal("0.01"),
-            rounding=ROUND_HALF_UP,
-        )
+    multiplier = _sales_price_multiplier(
+        product_name, product_type, part_id, product_category, variant_group_id
     )
+    return str((amount * multiplier).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+# 【查询步骤 7-2】人工销售价原样输出，不乘系数（定价模式 2）。
 def _plain_price(value) -> Optional[str]:
     """原样输出两位小数，不乘销售系数。用于定价模式 2 的人工销售价。"""
     if value is None or str(value).strip() == "":
@@ -99,7 +110,9 @@ def _plain_price(value) -> Optional[str]:
     return str(amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
-def _scaled_positive_price(value, product_name, product_type) -> Optional[str]:
+# 【查询步骤 7-3】正数报价才乘系数；0/空/非数字不进入多规格价格区间。
+def _scaled_positive_price(value, product_name, product_type, part_id=None, product_category=None,
+                           variant_group_id=None) -> Optional[str]:
     """正数报价乘销售系数；空值、0和非数字不作为具体价格。"""
     if value is None or str(value).strip() == "":
         return None
@@ -108,9 +121,10 @@ def _scaled_positive_price(value, product_name, product_type) -> Optional[str]:
             return None
     except InvalidOperation:
         return None
-    return _display_price(value, product_name, product_type)
+    return _display_price(value, product_name, product_type, part_id, product_category, variant_group_id)
 
 
+# 【查询步骤 7-4】区分“明确填 0”和“没报价”，用于详情页可售标记。
 def _is_explicit_zero(value) -> bool:
     if value is None or str(value).strip() == "":
         return False
@@ -144,6 +158,7 @@ def _oa_image(value) -> Optional[str]:
 
 
 
+# 【查询步骤 11】查询结束后记录关键词与是否有结果。
 def _record_sales_query(
     keyword: str,
     has_result: bool = True,
@@ -203,6 +218,7 @@ def _hidden_inquiry_mission_ids() -> list[int]:
         conn.close()
 
 
+# 【查询步骤 10-1】从已算好的展示价取排序值，保证排序口径等于用户看到的价格。
 def _sort_value(item: dict, sort: str):
     if sort in {"default", "updated_desc"}:
         value = item.get("quote_updated_at")
@@ -221,6 +237,7 @@ def _sort_value(item: dict, sort: str):
         return None
 
 
+# 【查询步骤 10】合并商品与询价结果，按展示价/相关性排序后再分页。
 def _merge_sales_items(parts_items: list, inquiry_items: list, sort: str, keyword: str = "") -> list:
     items = [*parts_items, *inquiry_items]
     if sort == "price_asc":
@@ -269,6 +286,7 @@ def _merge_sales_items(parts_items: list, inquiry_items: list, sort: str, keywor
     )
 
 
+# 【查询步骤 4】单规格商品报价：带出唯一 variant_group_id 与对外价格字段。
 def _collect_single_prices(cursor, ids: list[int]) -> dict[int, dict[str, float]]:
     """收集单规格产品的对外价格（按类型存储）"""
     prices: dict[int, dict[str, float]] = {}
@@ -276,7 +294,7 @@ def _collect_single_prices(cursor, ids: list[int]) -> dict[int, dict[str, float]
         return prices
     placeholders = ",".join(["%s"] * len(ids))
     cursor.execute(
-        f"""SELECT pvp.part_id, pvp.no_tax_price, pvp.purchase_special_invoice,
+        f"""SELECT pvp.part_id, pvp.variant_group_id, pvp.no_tax_price, pvp.purchase_special_invoice,
                    pvp.purchase_general_invoice, pvp.external_price_fields,
                    pvp.supplier, pvp.retail_price,
                    pvp.retail_no_tax_price, pvp.retail_special_price, pvp.retail_general_price,
@@ -288,6 +306,9 @@ def _collect_single_prices(cursor, ids: list[int]) -> dict[int, dict[str, float]
         ids,
     )
     for row in cursor.fetchall():
+        p = prices.setdefault(row["part_id"], {})
+        if row.get('variant_group_id'):
+            p['_variant_group_id'] = row['variant_group_id']
         # 定价模式 2（商品库导入商品）：对外只展示人工维护的销售价，采购供应商报价一律不外露
         # 销售价行必须选了对外展示类型才露出，未选视为价格待完善
         if int(row.get('pricing_mode') or 1) == 2:
@@ -316,12 +337,77 @@ def _collect_single_prices(cursor, ids: list[int]) -> dict[int, dict[str, float]
     return prices
 
 
+# 【查询步骤 5】多规格商品报价：逐 SKU 用各自系数算价后再取 min/max。
+def _collect_variant_bounds(cursor, rows: list[dict]) -> dict[int, tuple]:
+    """多规格商品按每个 SKU 自己的系数算完后再取展示价区间。
+
+    列表不能只拿 parts.display_price_min/max 乘一个商品级系数：SKU 级系数命中时，
+    每个 SKU 的倍率可能不同，必须逐行计算，才能和详情页的展示价一致。
+    """
+    targets = {r['id']: r for r in rows if int(r.get('variant_count') or 0) > 1}
+    if not targets:
+        return {}
+    placeholders = ",".join(["%s"] * len(targets))
+    cursor.execute(
+        f"""SELECT pvp.part_id, pvp.variant_group_id, pvp.supplier,
+                   pvp.external_price_fields,
+                   pvp.no_tax_price, pvp.purchase_special_invoice, pvp.purchase_general_invoice,
+                   pvp.retail_no_tax_price, pvp.retail_special_price, pvp.retail_general_price,
+                   p.pricing_mode
+            FROM product_variant_prices pvp
+            JOIN parts p ON p.id=pvp.part_id
+            WHERE pvp.part_id IN ({placeholders})""",
+        list(targets),
+    )
+    collected: dict[int, list[Decimal]] = {}
+    for rec in cursor.fetchall():
+        part = targets.get(rec['part_id'])
+        if not part:
+            continue
+        mode = int(rec.get('pricing_mode') or 1)
+        if mode == 2 and str(rec.get('supplier') or '').strip():
+            continue
+        fields = {f for f in (rec.get('external_price_fields') or '').split(',') if f}
+        columns = RETAIL_PRICE_COLUMNS if mode == 2 else {
+            'no_tax': 'no_tax_price',
+            'special': 'purchase_special_invoice',
+            'general': 'purchase_general_invoice',
+        }
+        for field in ('no_tax', 'special', 'general'):
+            if field not in fields:
+                continue
+            raw = rec.get(columns[field])
+            if raw is None:
+                continue
+            if mode == 2:
+                shown = _plain_price(raw)
+            else:
+                # 与详情口径一致：0 价不算具体报价，不进入区间
+                shown = _scaled_positive_price(
+                    raw, part.get('product_name'), part.get('product_type'),
+                    part.get('id'), part.get('category'), rec.get('variant_group_id'),
+                )
+            if shown is None:
+                continue
+            try:
+                collected.setdefault(rec['part_id'], []).append(Decimal(shown))
+            except InvalidOperation:
+                continue
+    bounds = {}
+    for part_id, values in collected.items():
+        if values:
+            bounds[part_id] = (_plain_price(min(values)), _plain_price(max(values)))
+    return bounds
+
+
+# 【查询步骤 3】执行商品主 SQL，按 WHERE/ORDER/LIMIT 取 parts 行。
 def _fetch_parts_rows(cursor, select_columns: str, where_clause: str, params: list, order_clause: str, limit=None):
     """查询产品行数据。where_clause 包含 WHERE 关键字，limit 为 None 时不限制。"""
     limit_sql = "" if limit is None else " LIMIT %s"
     limit_params = [] if limit is None else [limit]
     cursor.execute(
         f"""SELECT p.id, p.product_name, p.model, p.product_brand, p.product_type,
+                   p.category,
                    p.nature, p.update_time, p.update_time_2, p.pricing_mode,
                    {select_columns},
                    p.display_price_min, p.display_price_max,
@@ -388,11 +474,17 @@ def _fetch_parts_rows(cursor, select_columns: str, where_clause: str, params: li
     return cursor.fetchall()
 
 
-def _build_parts_item(row: dict, prices: dict, detail_columns: list[str]) -> dict:
+# 【查询步骤 6】按规格数量组装展示价：单规格直接算，多规格直接用步骤 5 的区间。
+def _build_parts_item(row: dict, prices: dict, detail_columns: list[str],
+                      variant_bounds: Optional[dict] = None) -> dict:
     variant_count = row["variant_count"]
     # 定价模式 2：销售价由人工维护，直接取零售价原值，不乘销售系数
     pricing_mode = int(row.get("pricing_mode") or 1)
     retail = prices.get("retail") if pricing_mode == 2 else None
+    # 系数匹配维度：单规格带上 SKU 组合 ID，让 SKU 级系数也能在列表生效
+    price_ctx = (row.get("product_name"), row.get("product_type"), row.get("id"), row.get("category"))
+    if variant_count == 1 and prices.get("_variant_group_id"):
+        price_ctx = price_ctx + (prices["_variant_group_id"],)
     if variant_count == 0:
         display_type = "no_variant"
         # 无任何报价记录：不对销售兜底采购成本价，前端展示“价格待完善”
@@ -413,20 +505,24 @@ def _build_parts_item(row: dict, prices: dict, detail_columns: list[str]) -> dic
             special_price = None
             general_price = None
         else:
-            display_price = _display_price(prices.get('no_tax') or prices.get('special') or prices.get('general'), row.get("product_name"), row.get("product_type"))
+            display_price = _display_price(prices.get('no_tax') or prices.get('special') or prices.get('general'), *price_ctx)
             # 详情页固定展示三种价格，主价要用不含票原值，不能用含票兜底后的 display_price
-            no_tax_price = _display_price(prices.get('no_tax'), row.get("product_name"), row.get("product_type"))
-            special_price = _display_price(prices.get('special'), row.get("product_name"), row.get("product_type"))
-            general_price = _display_price(prices.get('general'), row.get("product_name"), row.get("product_type"))
+            no_tax_price = _display_price(prices.get('no_tax'), *price_ctx)
+            special_price = _display_price(prices.get('special'), *price_ctx)
+            general_price = _display_price(prices.get('general'), *price_ctx)
     else:
         display_type = "multi_variant"
         display_price = None
-        if pricing_mode == 2:
+        bounds = (variant_bounds or {}).get(row["id"])
+        if bounds:
+            # 已按每个 SKU 的系数算好，直接展示，不能再乘一次
+            display_price_min, display_price_max = bounds
+        elif pricing_mode == 2:
             display_price_min = _plain_price(row.get("display_price_min"))
             display_price_max = _plain_price(row.get("display_price_max"))
         else:
-            display_price_min = _display_price(row.get("display_price_min"), row.get("product_name"), row.get("product_type"))
-            display_price_max = _display_price(row.get("display_price_max"), row.get("product_name"), row.get("product_type"))
+            display_price_min = _display_price(row.get("display_price_min"), *price_ctx)
+            display_price_max = _display_price(row.get("display_price_max"), *price_ctx)
         no_tax_price = None
         special_price = None
         general_price = None
@@ -463,6 +559,7 @@ def _strip_space(text: str) -> str:
     return text.replace(" ", "").replace("　", "")
 
 
+# 【查询步骤 2】拼商品查询条件、取主商品行，并触发步骤 3~6。
 def _fetch_parts_products(keyword: str, sort: str, limit: int):
     where = ["COALESCE(TRIM(p.product_name), '') <> ''", "p.status=1"]
     params = []
@@ -527,8 +624,13 @@ def _fetch_parts_products(keyword: str, sort: str, limit: int):
             cursor, all_select_columns, where_sql,
             params + relevance_params, order_sql, limit,
         )
+        # 单规格和多规格的区分
+        # 单规格：一次匹配，直接出结果
+        # 多规格：拆成一个个 SKU 分别算，再汇总成区间
         single_prices = _collect_single_prices(cursor, [r["id"] for r in rows if r["variant_count"] == 1])
-        items = [_build_parts_item(row, single_prices.get(row["id"], {}), detail_columns) for row in rows]
+        variant_bounds = _collect_variant_bounds(cursor, rows)
+        items = [_build_parts_item(row, single_prices.get(row["id"], {}), detail_columns, variant_bounds)
+                 for row in rows]
 
         # 名称或型号直接命中的不打标签，只有靠品牌/性质/规格等旁证字段命中的才标"替代品"
         if keyword and keyword.strip() and len(items) > 1:
@@ -565,8 +667,9 @@ def _fetch_parts_products(keyword: str, sort: str, limit: int):
                 placeholders = ",".join(["%s"] * len(related_ids))
                 related_rows = _fetch_parts_rows(cursor, all_select_columns, f" WHERE p.id IN ({placeholders}) AND p.status=1", related_ids, "p.id DESC", None)
                 related_prices = _collect_single_prices(cursor, [r["id"] for r in related_rows if r["variant_count"] == 1])
+                related_bounds = _collect_variant_bounds(cursor, related_rows)
                 for row in related_rows:
-                    item = _build_parts_item(row, related_prices.get(row["id"], {}), detail_columns)
+                    item = _build_parts_item(row, related_prices.get(row["id"], {}), detail_columns, related_bounds)
                     item["record_source_label"] = "替代品"
                     items.append(item)
                 total += len(related_rows)
@@ -576,6 +679,7 @@ def _fetch_parts_products(keyword: str, sort: str, limit: int):
         conn.close()
 
 
+# 【查询步骤 9】批量取规格组合，给列表项补 variant_combinations。
 def _fetch_variant_combinations(part_ids: list[int]) -> dict[int, list[dict]]:
     """批量获取多个商品的规格组合数据（含停产状态）"""
     if not part_ids:
@@ -727,6 +831,13 @@ def _fetch_inquiry_communications(order_goods_id: int) -> list:
         conn.close()
 
 
+# ============================================================
+# /api/sales/parts/{id}/variant-quotes 详情执行顺序
+# 【详情步骤 0】sales_parts_variant_quotes 入口
+# 【详情步骤 1】_fetch_parts_variant_quotes 取该商品的报价行并分组
+# 【详情步骤 2】_merge_variant_prices 逐 SKU 算价（内部进入【系数步骤 A~D】）
+# ============================================================
+# 【详情步骤 1】取商品与报价行，按 variant_group_id 分组后逐 SKU 合并。
 def _fetch_parts_variant_quotes(part_id: int) -> dict:
     """每个有效规格组合优先返回对外供应商，否则返回最早保存的供应商。
     同一规格组合存在多条供应商记录时，按 external_price_fields 合并各价格。"""
@@ -734,7 +845,7 @@ def _fetch_parts_variant_quotes(part_id: int) -> dict:
     try:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT id, product_name, product_type, pricing_mode FROM parts WHERE id=%s",
+            "SELECT id, product_name, product_type, category, pricing_mode FROM parts WHERE id=%s",
             [part_id],
         )
         part = cursor.fetchone()
@@ -759,7 +870,7 @@ def _fetch_parts_variant_quotes(part_id: int) -> dict:
                       price.external_price_fields,
                       MAX(link.is_discontinued) AS is_discontinued,
                       GROUP_CONCAT(
-                         CONCAT(spec.spec_name, '：', spec.spec_value)
+                         CASE WHEN spec.is_active=1 THEN CONCAT(spec.spec_name, '：', spec.spec_value) END
                          ORDER BY link.sort_order, link.id SEPARATOR '；'
                       ) AS specification,
                       MIN(link.id) AS first_link_id
@@ -771,7 +882,7 @@ def _fetch_parts_variant_quotes(part_id: int) -> dict:
                    ON spec.id=link.spec_id
                 WHERE price.part_id=%s{supplier_filter}
                 GROUP BY price.id
-               HAVING MIN(spec.is_active)=1
+               HAVING MAX(spec.is_active)=1
                 ORDER BY price.variant_group_id, price.id""",
             [part_id],
         )
@@ -784,6 +895,9 @@ def _fetch_parts_variant_quotes(part_id: int) -> dict:
             groups.setdefault(gid, []).append(rec)
 
         items = []
+        # 每个规格组合各自带系数：同一 SPU 下不同 SKU 可以命中不同规则，
+        # 所以顶层 multiplier 只能是「全部组合中最高那条」的代表值，不能当成唯一系数看。
+        applied = []
         for gid in sorted(groups.keys()):
             records = groups[gid]
             # 主记录：is_external_visible 最高，其次 id 最小
@@ -791,11 +905,27 @@ def _fetch_parts_variant_quotes(part_id: int) -> dict:
                 int(r.get("is_external_visible") or 0),
                 -int(r.get("id") or 0),
             ))
-            items.append(_merge_variant_prices(main, records, part))
+            item = _merge_variant_prices(main, records, part)
+            # 和 _merge_variant_prices 内部算价用的上下文完全一致，含 variant_group_id，
+            # 否则 SKU 级系数取不到，会把 SPU/默认系数错当成生效系数。
+            item_multiplier, item_scope = resolve_multiplier(
+                part_id=part.get("id"),
+                product_name=part.get("product_name"),
+                product_type=part.get("product_type"),
+                product_category=part.get("category"),
+                variant_group_id=gid,
+            )
+            item["multiplier"] = str(item_multiplier)
+            item["multiplier_scope"] = item_scope
+            applied.append(item_multiplier)
+            items.append(item)
 
-        multiplier = _sales_price_multiplier(
+        # 顶层保留一个值给老调用方兜底：取最大系数，代表「这里最多加价到这个比例」
+        multiplier = max(applied) if applied else _sales_price_multiplier(
             part.get("product_name"),
             part.get("product_type"),
+            part.get("id"),
+            part.get("category"),
         )
         result = {"multiplier": str(multiplier), "items": items}
         if pricing_mode == 2:
@@ -835,12 +965,16 @@ def _fetch_parts_variant_quotes(part_id: int) -> dict:
                 # 销售价的开票类型及单位、税率，来自该 SKU 的销售价行
                 item["invoice_company"] = sale_row.get("retail_invoice_company")
                 item["tax_rate"] = sale_row.get("retail_tax_rate")
+                # 模式2 的价格是人工维护的销售价，不乘任何系数
+                item["multiplier"] = "1.00"
+                item["multiplier_scope"] = "none"
             result["multiplier"] = "1.00"
         return result
     finally:
         conn.close()
 
 
+# 【详情步骤 2】按主记录元信息合并各价格行，并用该 SKU 的上下文逐价格乘系数。
 def _merge_variant_prices(main: dict, records: list, part: dict) -> dict:
     """以主记录的元信息为基础，按 external_price_fields 合并各记录的价格。"""
     fields = {f.strip() for f in (main.get("external_price_fields") or "").split(",")}
@@ -851,6 +985,8 @@ def _merge_variant_prices(main: dict, records: list, part: dict) -> dict:
         "general": ("purchase_general_invoice", "general_invoice_price", "general_invoice_available"),
     }
     pn, pt = part.get("product_name"), part.get("product_type")
+    # 这条记录属于哪个 SKU：规格组合标识，让 SKU 级系数能生效
+    part_ctx = (pn, pt, part.get("id"), part.get("category"), main.get("variant_group_id"))
     result = {
         "variant_group_id": main.get("variant_group_id"),
         "specification": main.get("specification"),
@@ -871,7 +1007,7 @@ def _merge_variant_prices(main: dict, records: list, part: dict) -> dict:
     # 先收集主记录已有的价格
     for field, (db_col, price_key, avail_key) in price_keys.items():
         if field in fields:
-            result[price_key] = _scaled_positive_price(main.get(db_col), pn, pt)
+            result[price_key] = _scaled_positive_price(main.get(db_col), *part_ctx)
             if avail_key is not None:
                 result[avail_key] = _is_explicit_zero(main.get(db_col))
         else:
@@ -885,7 +1021,7 @@ def _merge_variant_prices(main: dict, records: list, part: dict) -> dict:
         for rec in records:
             rec_fields = {f.strip() for f in (rec.get("external_price_fields") or "").split(",")}
             if field in rec_fields and rec.get(db_col) is not None:
-                result[price_key] = _scaled_positive_price(rec.get(db_col), pn, pt)
+                result[price_key] = _scaled_positive_price(rec.get(db_col), *part_ctx)
                 if avail_key is not None:
                     result[avail_key] = _is_explicit_zero(rec.get(db_col))
                 break
@@ -902,6 +1038,7 @@ def _merge_variant_prices(main: dict, records: list, part: dict) -> dict:
 
 # 销售主查询
 @app.get("/api/sales/products")
+# 【查询步骤 1】/api/sales/products 入口：校验分页/排序，串起查询、算价、排序、日志。
 async def sales_products(
     keyword: str = "",
     sort: str = "default",
@@ -976,6 +1113,7 @@ async def sales_inquiry_communications(order_goods_id: int):
 
 
 @app.get("/api/sales/parts/{part_id}/variant-quotes")
+# 【详情步骤 0】/api/sales/parts/{id}/variant-quotes 入口，直接返回逐 SKU 算好的报价。
 async def sales_parts_variant_quotes(part_id: int):
     """每个有效规格组合优先返回对外供应商及其销售参考价。"""
     if part_id <= 0:

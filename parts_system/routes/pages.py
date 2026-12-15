@@ -30,6 +30,12 @@ async def goods_html_page(request: Request):
     return templates.TemplateResponse(request=request, name="goods.html", context={})
 
 
+@app.get("/sales-multipliers", response_class=HTMLResponse)
+async def sales_multipliers_page(request: Request):
+    """销售价系数配置页，给主管维护分类/产品名/单品系数。"""
+    return templates.TemplateResponse(request=request, name="sales-multipliers.html", context={})
+
+
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
     return FileResponse(

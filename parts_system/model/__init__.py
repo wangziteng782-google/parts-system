@@ -10,6 +10,7 @@ from .migration import (
     ensure_parts_purchase_columns_removed,
     ensure_product_spec_required_rules,
     ensure_product_variant_tables,
+    ensure_sales_multiplier_tables,
     ensure_technical_params_column,
 )
 
@@ -23,5 +24,6 @@ __all__ = [
     "ensure_parts_purchase_columns_removed",
     "ensure_product_spec_required_rules",
     "ensure_product_variant_tables",
+    "ensure_sales_multiplier_tables",
     "ensure_technical_params_column",
 ]

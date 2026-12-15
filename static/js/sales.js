@@ -18,6 +18,9 @@ const salesState = {
     view: localStorage.getItem('sales_view') === 'list' ? 'list' : 'grid',
 };
 
+// 上次成功拉列表的时间，供「切回页面」判断数据是否过期（加载完成即赋值）
+let salesLoadedAt = 0;
+
 const salesEls = {
     form: document.getElementById('salesSearchForm'),
     input: document.getElementById('salesSearchInput'),
@@ -193,6 +196,7 @@ async function loadSalesProducts() {
         salesState.items = data.items || [];
         salesState.total = Number(data.total || 0);
         salesState.page = Number(data.page || 1);
+        salesLoadedAt = Date.now();
         renderSalesProducts();
         if (data.oa_available === false) {
             showSalesToast('OA询价记录暂时无法读取，当前仅展示配件库数据', 'error');
@@ -1393,6 +1397,17 @@ function bindSalesEvents() {
         }
     });
 }
+
+// ---- 切回页面时刷新：采购改了报价/系数，销售挂着旧页面看到的价格就过期了 ----
+// 只在页面重新可见且距上次加载超过 60 秒时重拉，不轮询。
+const SALES_STALE_MS = 60000;
+
+document.addEventListener('visibilitychange', () => {
+    // 门户端价格来自同一套接口，同样需要刷新
+    if (document.visibilityState !== 'visible') return;
+    if (Date.now() - salesLoadedAt < SALES_STALE_MS) return;
+    loadSalesProducts();
+});
 
 bindSalesEvents();
 setSalesView(salesState.view);

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>销售价格系数配置</title>
+    <link rel="icon" href="/static/img/favicon.ico" sizes="any">
+    <link rel="apple-touch-icon" href="/static/img/site-logo.png">
+    <link rel="stylesheet" href="/static/css/sales-multipliers.css?v=20261214-3">
+</head>
+<body>
+    <main class="mx-page">
+        <header class="page-header">
+            <div class="page-title-group">
+                <div>
+                    <h1 class="mx-form-title" id="mxFormTitle">新增系数配置</h1>
+                    <p>为价格计算设置维度系数</p>
+                </div>
+            </div>
+            <div class="mx-header-right">
+                <a class="mx-back-link" href="/goods">← 返回配件管理</a>
+                <span class="mx-live-badge"><i></i>规则生效中</span>
+            </div>
+        </header>
+
+        <section class="mx-default">
+            <div class="mx-default-info">
+                <span class="mx-default-label">默认系数</span>
+                <strong class="mx-default-value" id="defaultValue">—</strong>
+            </div>
+            <div class="mx-default-edit">
+                <input type="number" step="0.0001" min="0.5" max="5" id="defaultInput" class="mx-input mx-input-sm">
+                <button class="mx-btn mx-btn-primary" id="defaultSave">保存</button>
+            </div>
+        </section>
+
+        <section class="panel mx-add" id="mxAddPanel">
+            <div class="mx-scope-tabs" id="mxScopeTabs">
+                <button type="button" class="mx-tab is-active" data-scope="category">
+                    <span class="mx-tab-name">产品分类</span>
+                </button>
+                <button type="button" class="mx-tab" data-scope="part">
+                    <span class="mx-tab-name">SPU维度</span>
+                </button>
+                <button type="button" class="mx-tab" data-scope="sku">
+                    <span class="mx-tab-name">SKU维度</span>
+                </button>
+            </div>
+
+            <div class="mx-add-body">
+                <div class="mx-field mx-field-wide" id="mxValueField">
+                    <label id="mxValueLabel">范围取值</label>
+
+                    <div class="mx-value-picker" id="mxValuePicker">
+                        <input type="text" id="mxValueInput" class="mx-input" autocomplete="off"
+                               placeholder="输入即可搜索，或从下方选择">
+                        <div class="mx-value-results" id="mxValueResults"></div>
+                    </div>
+
+                    <div class="mx-part-picker" id="mxPartPicker" style="display:none">
+                        <input type="text" id="mxPartSearch" class="mx-input"
+                               placeholder="输入商品名称、型号或品牌搜索">
+                        <div class="mx-part-results" id="mxPartResults"></div>
+                    </div>
+
+                    <div class="mx-part-selected" id="mxPartSelected" style="display:none"></div>
+
+                    <div class="mx-sku-wrap" id="mxSkuWrap" style="display:none">
+                        <div class="mx-spec-picker" id="mxSpecPicker"></div>
+                        <div class="mx-sku-list" id="mxSkuList"></div>
+                    </div>
+
+                    <div class="mx-field-hint" id="mxValueHint"></div>
+                </div>
+
+                <div class="mx-field">
+                    <label>系数 <span class="mx-required">*</span></label>
+                    <input type="number" step="0.0001" min="0.5" max="5" id="mxMultiplier"
+                           class="mx-input" placeholder="如 1.10">
+                </div>
+
+                <div class="mx-field">
+                    <label>备注</label>
+                    <input type="text" id="mxRemark" class="mx-input" placeholder="选填，便于后续追溯">
+                </div>
+
+                <div class="mx-add-actions">
+                    <button class="mx-btn mx-btn-primary mx-btn-lg" id="mxSubmit">保存配置</button>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="mx-toolbar">
+                <h2 class="mx-list-title">已配置 <span class="mx-count" id="mxCount">0</span> 条</h2>
+                <div class="mx-filters">
+                    <input type="text" id="mxSearch" class="mx-input" placeholder="搜索取值或备注...">
+                    <select id="mxScopeFilter" class="mx-select">
+                        <option value="">全部范围</option>
+                        <option value="default">默认系数</option>
+                        <option value="category">产品分类</option>
+                        <option value="product_name">产品名称</option>
+                        <option value="part">SPU</option>
+                        <option value="sku">SKU</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="mx-table-wrap">
+                <table class="mx-table">
+                    <thead>
+                        <tr>
+                            <th class="mx-col-scope">生效范围</th>
+                            <th class="mx-col-value">范围取值</th>
+                            <th class="mx-col-multiplier">系数</th>
+                            <th class="mx-col-remark">备注</th>
+                            <th class="mx-col-status">状态</th>
+                            <th class="mx-col-time">最后修改</th>
+                            <th class="mx-col-ops">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mxTableBody">
+                        <tr><td colspan="7" class="mx-empty">加载中...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <div class="mx-edit-overlay" id="mxEditOverlay" style="display:none">
+        <div class="mx-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="mxEditTitle">
+            <div class="mx-edit-head">
+                <div>
+                    <div class="mx-edit-title" id="mxEditTitle">编辑系数</div>
+                    <div class="mx-edit-subtitle" id="mxEditScope"></div>
+                </div>
+                <button type="button" class="mx-edit-close" id="mxEditClose" aria-label="关闭">×</button>
+            </div>
+            <div class="mx-edit-body">
+                <div class="mx-edit-row" id="mxEditTarget"></div>
+                <div class="mx-edit-fields">
+                    <label class="mx-field">
+                        <span>系数</span>
+                        <input type="number" step="0.0001" min="0.5" max="5" id="mxEditMultiplier" class="mx-input">
+                    </label>
+                    <label class="mx-field">
+                        <span>备注</span>
+                        <input type="text" id="mxEditRemark" class="mx-input" placeholder="可选，为什么定这个系数">
+                    </label>
+                </div>
+            </div>
+            <div class="mx-edit-footer">
+                <button class="mx-btn" id="mxEditCancel">取消</button>
+                <button class="mx-btn mx-btn-primary" id="mxEditSave">保存修改</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/sales-multipliers.js?v=20261214-3"></script>
+</body>
+</html>
