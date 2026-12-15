@@ -43,6 +43,13 @@
         return Number(state.product && state.product.pricing_mode) === 2;
     }
 
+    // 「外」标记跟商品详情供应商面板保持一致：商品库导入商品/EXT 商品不标采购价
+    function isExternalBadgeSuppressed() {
+        const product = state.product || {};
+        return Number(product.pricing_mode) === 2
+            || String(product.sku_code || '').startsWith('EXT-');
+    }
+
     function isSaleRow(row) {
         return !!row.__sale || !String(row.supplier || '').trim();
     }
@@ -59,6 +66,12 @@
         if (fields.length) return fields;
         if (row && Number(row.is_external_visible) === 1) return ['no_tax', 'special', 'general'];
         return [];
+    }
+
+    // 只用于「外」标记：不沿用旧 is_external_visible 兜底，且跟商品详情一样抑制商品库/EXT 商品
+    function badgeTiers(row) {
+        if (isExternalBadgeSuppressed()) return [];
+        return extFields(row);
     }
 
     function rowKey(row) {
@@ -779,7 +792,7 @@
                 { key: 'special', label: '含专票', field: 'purchase_special_invoice', supported: cap ? cap.is_special : true, money: true },
                 { key: 'general', label: '含普票', field: 'purchase_general_invoice', supported: cap ? cap.is_normal : true, money: true },
             ];
-            const ext = extTiers(row);
+            const ext = badgeTiers(row);
             const rows = tiers.map(function (t) {
                 const raw = row[t.field];
                 const has = raw !== null && raw !== undefined && String(raw).trim() !== '';
