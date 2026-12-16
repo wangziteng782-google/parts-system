@@ -535,14 +535,23 @@
 
     function productImages() {
         if (!state.product) return [];
-        const fields = ['actual_photos', 'product_detail_images', 'images', 'image'];
-        for (const field of fields) {
+        // 实物图和商品详情图全部展示：按字段顺序合并并去重，不再取第一个非空字段。
+        const fields = ['actual_photos', 'product_detail_images'];
+        const result = [];
+        const seen = new Set();
+        fields.forEach(function (field) {
             const urls = typeof parseImageUrls === 'function'
                 ? parseImageUrls(state.product[field])
                 : parseLocalImages(state.product[field]);
-            if (urls && urls.length) return urls;
-        }
-        return [];
+            (urls || []).forEach(function (url) {
+                const value = String(url || '').trim();
+                if (value && !seen.has(value)) {
+                    seen.add(value);
+                    result.push(value);
+                }
+            });
+        });
+        return result;
     }
 
     function galleryHtml(images) {
