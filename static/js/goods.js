@@ -502,6 +502,11 @@
     }
 
     function toast(message, type) {
+        // 统一使用页面全局的模块弹窗提示，避免 goods 页单独出现红色小 toast。
+        if (typeof showToast === 'function') {
+            showToast(message, type === 'warn' ? 'warning' : (type || 'success'));
+            return;
+        }
         const main = document.getElementById('mainContent');
         if (!main) return;
         let wrap = main.querySelector('.sku-toast-wrap');
