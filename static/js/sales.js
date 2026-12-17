@@ -824,16 +824,18 @@ function applySalesSpecSelection(forcedEntry = null) {
     if (activeSalesSelectedPriceType && !currentSalesPriceValue(activeSalesSelectedPriceType)) {
         activeSalesSelectedPriceType = '';
     }
-    syncSalesPriceSelection();
     activeSalesSpecState = !complete ? 'incomplete' : (usable ? 'matched' : 'missing');
 
     salesEls.detailPartsPriceContent.innerHTML = renderSalesVariantPrices(activeSalesVariantPool);
     if (usable) {
         setSalesDetailPrices(quote.no_tax_price, quote.special_invoice_price, quote.general_invoice_price, true);
+        if (!activeSalesSelectedPriceType) pickDefaultSalesPriceType();
         renderSalesDetailInfo(activeSalesDetailItem, 'parts', '来自配件库', quote);
     } else if (complete) {
-        // 没报价就把价格清空，别留着上一个组合的数字
+        // 没报价就把价格清空、取消默认选中，别留着上一个组合的数字或选中框
         setSalesDetailPrices('', '', '', true);
+        activeSalesSelectedPriceType = '';
+        syncSalesPriceSelection();
         renderSalesDetailInfo(activeSalesDetailItem, 'parts', '来自配件库');
     }
     syncSalesDetailInquiryButton();
@@ -905,6 +907,21 @@ function selectSalesPriceType(type) {
     if (salesView.isPortal || !['no_tax', 'special', 'general'].includes(type)) return;
     if (!currentSalesPriceValue(type)) return;
     activeSalesSelectedPriceType = activeSalesSelectedPriceType === type ? '' : type;
+    syncSalesPriceSelection();
+}
+
+// 界面上某档是否显示了价格（"—"或空视为无价），默认选中只看界面值，不用回落价
+function salesPriceShown(type) {
+    const id = type === 'no_tax' ? 'salesDetailPrice'
+        : type === 'special' ? 'salesDetailSpecialPrice' : 'salesDetailGeneralPrice';
+    const text = detailValue(document.getElementById(id)?.textContent);
+    return text && text !== '—' && text !== '价格待定' && !document.getElementById(id)?.classList.contains('is-empty');
+}
+
+// 一键询价要带价，默认选中第一个界面有价的档位：不含票→专票→普票；全空则不选
+function pickDefaultSalesPriceType() {
+    activeSalesSelectedPriceType = ['no_tax', 'special', 'general']
+        .find(type => salesPriceShown(type)) || '';
     syncSalesPriceSelection();
 }
 
@@ -1124,6 +1141,8 @@ function openSalesProductDetail(index) {
     const noTaxForDetail = isInquiry ? item.display_price
         : (Object.prototype.hasOwnProperty.call(item, 'no_tax_price') ? item.no_tax_price : item.display_price);
     setSalesDetailPrices(noTaxForDetail, item.special_price, item.general_price, !isInquiry);
+    // 无规格组合（询价来源/配件库没规格）也要默认选中第一个有值的档位，一键询价才带价
+    if (!activeSalesVariantPool.length && !activeSalesSelectedPriceType) pickDefaultSalesPriceType();
     setSalesDetailText('salesDetailQuotationType', isInquiry ? quotationTypeText(item.quotation_type) : '');
     setSalesDetailText('salesDetailPostFeePurchase', isInquiry ? detailAmountText(item.post_fee_purchase) : '');
     setSalesDetailText(
