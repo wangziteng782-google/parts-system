@@ -352,7 +352,7 @@ function syncInquiryEntryLabel() {
     const detailText = document.getElementById('salesDetailInquiryButtonText');
     if (detailText) detailText.textContent = drafting ? '加入询价单' : '一键询价';
     const specText = document.getElementById('salesDetailSpecCreateText');
-    if (specText) specText.textContent = drafting ? '加入询价单' : '一键询价';
+    if (specText) specText.textContent = drafting ? '加入询价单' : '可提交询价单，由采购为您推荐';
     const entryText = document.getElementById('salesInquiryEntryText');
     if (entryText) {
         entryText.textContent = drafting

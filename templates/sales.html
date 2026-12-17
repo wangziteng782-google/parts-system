@@ -200,14 +200,11 @@
                                 <div class="sales-detail-spec-notice-copy">
                                     <span class="sales-detail-spec-notice-text">没有想要的规格？</span>
                                     {% if view_mode|default('internal') == 'internal' %}
-                                    <span class="sales-detail-spec-notice-sub">可提交询价单，由采购为您推荐</span>
+                                    <button type="button" class="sales-detail-spec-notice-sub sales-detail-spec-notice-link" id="salesDetailSpecCreate" title="没有规格点击询价"><span id="salesDetailSpecCreateText">可提交询价单，由采购为您推荐</span></button>
                                     {% else %}
                                     <span class="sales-detail-spec-notice-sub">可点击页面右下角微信/电话咨询，由采购为您推荐</span>
                                     {% endif %}
                                 </div>
-                                {% if view_mode|default('internal') == 'internal' %}
-                                <button type="button" class="sales-detail-spec-create" id="salesDetailSpecCreate"><span id="salesDetailSpecCreateText">一键询价</span></button>
-                                {% endif %}
                             </div>
                         </div>
                         <section class="sales-detail-substitutes" id="salesDetailSubstitutes" hidden>

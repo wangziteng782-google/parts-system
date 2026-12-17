@@ -708,8 +708,8 @@ body:not([data-view-mode="portal"]) .sales-detail-price-extra > span:hover { bac
 .sales-detail-spec-notice-copy { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .sales-detail-spec-notice-text { color: #8a6d3b; font-size: 13px; font-weight: 600; }
 .sales-detail-spec-notice-sub { color: #b0a48c; font-size: 12px; }
-.sales-detail-spec-create { flex: 0 0 auto; display: inline-flex; align-items: center; height: 28px; padding: 0 14px; border: 1px solid #a9caf8; border-radius: 5px; background: #fff; color: var(--sales-blue); font-size: 12px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
-.sales-detail-spec-create:hover { border-color: var(--sales-blue); background: var(--sales-blue); color: #fff; }
+.sales-detail-spec-notice-link { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; transition: color .15s; }
+.sales-detail-spec-notice-link:hover { color: var(--sales-blue); }
 
 /* flex 会盖掉 hidden 属性，这里补回来 */
 .sales-detail-attrs > div[hidden] { display: none; }
