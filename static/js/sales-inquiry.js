@@ -1339,6 +1339,8 @@ async function reportPurchaseChat(orderGoodsId, chat) {
                 body: JSON.stringify({
                     id: 0,
                     mission_id: missionId,
+                    // 采购任务页按商品找沟通，只给 mission_id 会落成 order_goods_id=0 而看不到
+                    order_goods_id: Number(orderGoodsId),
                     qa_id: null,
                     content: chat.content,
                     attachments: '',
