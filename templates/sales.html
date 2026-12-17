@@ -6,7 +6,7 @@
     <title>{% if view_mode|default('internal') == 'internal' %}销售商品查询{% else %}易梯 - 电梯配件{% endif %}</title>
     <link rel="icon" href="/static/img/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/static/img/site-logo.png">
-    <link rel="stylesheet" href="/static/css/sales.css?v=20261216-26">
+    <link rel="stylesheet" href="/static/css/sales.css?v=20261216-27">
     {% if view_mode|default('internal') != 'internal' %}
     <link rel="stylesheet" href="/static/css/portal-contact.css?v=20261130-2">
     {% endif %}
@@ -247,7 +247,7 @@
                             <div id="salesDetailInquiryRecords" hidden>
                                 <div class="iq-toolbar">
                                     <span class="count">共 <b id="salesIqCount">0</b> 条询价 · 点开看快照与沟通</span>
-                                    <input id="salesIqSearch" placeholder="搜索规格 / 询价描述 / 供应商…">
+                                    <input id="salesIqSearch" placeholder="搜索规格 / 询价描述…">
                                 </div>
                                 <div id="salesIqList"></div>
                             </div>
@@ -498,7 +498,7 @@
     {% endif %}
 
     <script>window.__OA_TEST_TOKEN__ = "{{ oa_test_token }}";</script>
-    <script src="/static/js/sales.js?v=20261216-15"></script>
+    <script src="/static/js/sales.js?v=20261216-16"></script>
     {% if view_mode|default('internal') == 'internal' %}
     <script src="/static/js/sales-inquiry.js?v=20261216-5"></script>
     {% else %}

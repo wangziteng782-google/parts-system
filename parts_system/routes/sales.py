@@ -1197,9 +1197,8 @@ def _fetch_parts_inquiry_records(part_id: int) -> list:
             mission_id = row["inquiry_mission_id"]
             order_goods_id = row["order_goods_id"]
             cursor.execute(
-                """SELECT supplier_name, purchase_source, factory_name, ele_brand_name,
-                          goods_spec, warehouse, reminder, jh_goods_price,
-                          jh_goods_price_has_tax, profit_rate, purchase_price, is_selected
+                """SELECT factory_name, ele_brand_name, goods_spec, warehouse,
+                          reminder, purchase_price, is_selected
                      FROM inquiry_quotes
                     WHERE mission_id = %s
                     ORDER BY is_selected DESC, id DESC LIMIT 1""",
@@ -1217,7 +1216,6 @@ def _fetch_parts_inquiry_records(part_id: int) -> list:
             describe = row.get("goods_describe") or ""
             spec = row.get("specification") or ""
             summary = chats[-1].get("content") if chats else None
-            has_tax = quote.get("jh_goods_price_has_tax")
             result.append({
                 "mission_id": mission_id,
                 "order_goods_id": order_goods_id,
@@ -1226,18 +1224,13 @@ def _fetch_parts_inquiry_records(part_id: int) -> list:
                 "title": _plain_summary(summary or describe),
                 "sub": spec,
                 "quote": _plain_price(quote.get("purchase_price")),
-                "cost": _plain_price(has_tax or quote.get("jh_goods_price")),
-                "cost_label": "含税采购价" if has_tax else "无税采购价",
                 "price_label": row.get("price_label") or "",
                 "snapshot": {
-                    "supplier": quote.get("supplier_name") or "",
-                    "source": quote.get("purchase_source") or "",
                     "brand": quote.get("factory_name") or "",
                     "ele_brand": quote.get("ele_brand_name") or "",
                     "spec": quote.get("goods_spec") or row.get("specification") or "",
                     "warehouse": quote.get("warehouse") or "",
                     "reminder": quote.get("reminder") or "",
-                    "profit_rate": quote.get("profit_rate") or "",
                 },
                 "chats": [
                     {

@@ -820,8 +820,7 @@ body:not([data-view-mode="portal"]) .sales-detail-price-extra > span:hover { bac
 .iq-quote-field .val { display: flex; align-items: center; min-height: 25px; padding: 3px 10px; border: 1px solid #dfe7f1; border-radius: 5px; background: #fafcff; font-size: 13px; color: #22314a; overflow-wrap: anywhere; }
 .iq-quote-field .val.empty { color: #c6d0dd; }
 .iq-quote-field.wide { grid-column: span 2; }
-.iq-quote-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 16px; border-top: 1px solid #e3eaf3; background: #f6f9ff; }
-.iq-quote-foot .formula { font-size: 12px; color: #7a8799; }
+.iq-quote-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 7px 16px; border-top: 1px solid #e3eaf3; background: #f6f9ff; }
 .iq-quote-foot .total { font-size: 20px; font-weight: 800; color: var(--sales-price); font-variant-numeric: tabular-nums; }
 .iq-chat { max-height: 280px; overflow: auto; border: 1px solid var(--sales-border); border-radius: 8px; background: var(--sales-panel); }
 .iq-chat table { width: 100%; border-collapse: collapse; font-size: 13px; }

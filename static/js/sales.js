@@ -589,7 +589,6 @@ function renderSalesInquiryRecords(box, items) {
     const kw = activeSalesIqKeyword.trim().toLowerCase();
     const rows = kw
         ? items.filter(it => [it.date, it.title, it.sub, it.snapshot && it.snapshot.spec,
-            it.snapshot && it.snapshot.supplier, it.snapshot && it.snapshot.source,
             ...(it.chats || []).map(m => m.content)].join(' ').toLowerCase().includes(kw))
         : items;
     const countEl = document.getElementById('salesIqCount');
@@ -617,19 +616,17 @@ function renderSalesInquiryRecords(box, items) {
                 ? `<span class="iq-price">${salesIqMoney(it.quote)}</span>`
                 : '<span class="iq-price pending">—</span>';
             const click = `onclick="toggleSalesInquiryRow(${idx})"`;
-            const hasSnapshot = !!(snap.supplier || snap.source || snap.brand || snap.ele_brand ||
-                snap.spec || snap.warehouse || snap.reminder || it.cost || snap.profit_rate || it.quote);
+            const hasSnapshot = !!(snap.brand || snap.ele_brand ||
+                snap.spec || snap.warehouse || snap.reminder || it.quote);
             const snapshotHtml = hasSnapshot
                 ? '<div class="iq-detail-col"><div class="blk-t">商品快照</div><div class="iq-quote">' +
-                  `<div class="iq-quote-head"><span class="iq-quote-radio"></span><span class="iq-quote-title">${salesIqEsc(snap.supplier || '供应商')}　报价 #1</span></div>` +
+                  '<div class="iq-quote-head"><span class="iq-quote-radio"></span><span class="iq-quote-title">报价 #1</span></div>' +
                   '<div class="iq-quote-body">' +
-                  salesIqField('供应商', snap.supplier, 1) + salesIqField('报价来源', snap.source, 1) +
                   salesIqField('商品品牌', snap.brand, 0) + salesIqField('电梯品牌', snap.ele_brand, 0) +
                   `<div class="iq-quote-field wide"><label>规格型号</label><div class="val${snap.spec ? '' : ' empty'}">${salesIqEsc(snap.spec || '—')}</div></div>` +
                   salesIqField('发货仓库', snap.warehouse, 0) + salesIqField('销售提点', snap.reminder, 0) +
-                  salesIqField(it.cost_label || '采购价', it.cost, 0) + `<div class="iq-quote-field"><label>利润系数</label><div class="val${snap.profit_rate ? '' : ' empty'}">${snap.profit_rate ? salesIqEsc(snap.profit_rate) + '%' : '—'}</div></div>` +
                   '</div>' +
-                  `<div class="iq-quote-foot"><span class="formula">${salesIqEsc(it.cost_label || '采购价')} ${salesIqMoney(it.cost)}</span><span class="total">${salesIqMoney(it.quote)}</span></div>` +
+                  `<div class="iq-quote-foot"><span class="total">${salesIqMoney(it.quote)}</span></div>` +
                   '</div></div>'
                 : '';
             // 悬停显示完整原文：有沟通看末条，无沟通看询价描述
