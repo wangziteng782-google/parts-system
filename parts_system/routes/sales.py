@@ -645,23 +645,29 @@ def _fetch_parts_products(keyword: str, sort: str, limit: int):
                     item["record_source_label"] = "替代品"
 
         # 查询关联产品并作为独立 item 追加（双向关系）
-        # 查询关联产品的相关逻辑
+        # 返回结果里每个商品都挂上 related_ids，替代品互相打开时两边都能渲染替代型号卡片
         if rows:
             all_ids = [r["id"] for r in rows]
             placeholders = ",".join(["%s"] * len(all_ids))
             cursor.execute(
-                f"""SELECT r.related_product_id AS pid
+                f"""SELECT r.product_id AS src, r.related_product_id AS pid
                     FROM product_relations r
                     WHERE r.product_id IN ({placeholders})
-                    AND r.related_product_id NOT IN ({placeholders})
+                      AND r.related_product_id NOT IN ({placeholders})
                     UNION
-                    SELECT r.product_id AS pid
+                    SELECT r.related_product_id AS src, r.product_id AS pid
                     FROM product_relations r
                     WHERE r.related_product_id IN ({placeholders})
-                    AND r.product_id NOT IN ({placeholders})""",
-                all_ids + all_ids + all_ids + all_ids,
+                      AND r.product_id NOT IN ({placeholders})""",
+                all_ids * 4,
             )
-            related_ids = [row["pid"] for row in cursor.fetchall()]
+            related_ids: list[int] = []
+            seen_related: set[int] = set()
+            for rel in cursor.fetchall():
+                pid = rel["pid"]
+                if pid not in seen_related:
+                    seen_related.add(pid)
+                    related_ids.append(pid)
 
             if related_ids:
                 placeholders = ",".join(["%s"] * len(related_ids))
@@ -673,6 +679,32 @@ def _fetch_parts_products(keyword: str, sort: str, limit: int):
                     item["record_source_label"] = "替代品"
                     items.append(item)
                 total += len(related_rows)
+
+            # 双向关系的两端都在本次返回的 items 里时两边都挂对方 id，互相都能看到替代卡片
+            item_ids = [item["id"] for item in items]
+            if item_ids:
+                placeholders = ",".join(["%s"] * len(item_ids))
+                cursor.execute(
+                    f"""SELECT r.product_id AS src, r.related_product_id AS pid
+                        FROM product_relations r
+                        WHERE r.product_id IN ({placeholders})
+                        UNION
+                        SELECT r.related_product_id AS src, r.product_id AS pid
+                        FROM product_relations r
+                        WHERE r.related_product_id IN ({placeholders})""",
+                    item_ids + item_ids,
+                )
+                item_id_set = set(item_ids)
+                related_by_item: dict[int, list[int]] = {}
+                for rel in cursor.fetchall():
+                    src, pid = rel["src"], rel["pid"]
+                    if pid not in item_id_set:
+                        continue
+                    related_by_item.setdefault(src, []).append(pid)
+                for item in items:
+                    ids = related_by_item.get(item["id"])
+                    if ids:
+                        item["related_ids"] = ids
 
         return total, items
     finally:

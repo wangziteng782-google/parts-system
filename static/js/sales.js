@@ -918,6 +918,60 @@ function salesPriceShown(type) {
     return text && text !== '—' && text !== '价格待定' && !document.getElementById(id)?.classList.contains('is-empty');
 }
 
+// 替代型号卡片：related_ids 指向 salesState.items 里追加的替代品，点按钮直接打开它的详情
+// 超过 3 个默认折叠，避免撑高详情头部、把配件信息挤到首屏外
+const SALES_SUBSTITUTE_VISIBLE_LIMIT = 3;
+function renderSalesDetailSubstitutes(item) {
+    const box = document.getElementById('salesDetailSubstitutes');
+    const list = document.getElementById('salesDetailSubstitutesList');
+    const toggle = document.getElementById('salesDetailSubstitutesToggle');
+    if (!box || !list) return;
+    const related = (item.related_ids || [])
+        .map(id => salesState.items.findIndex(row => row.id === id))
+        .filter(index => index >= 0);
+    box.hidden = related.length === 0;
+    if (!related.length) {
+        list.innerHTML = '';
+        if (toggle) {
+            toggle.hidden = true;
+            delete toggle.dataset.total;
+        }
+        return;
+    }
+    const count = document.getElementById('salesDetailSubstituteCount');
+    if (count) count.textContent = `共 ${related.length} 个替代型号`;
+    const collapsible = related.length > SALES_SUBSTITUTE_VISIBLE_LIMIT;
+    box.classList.toggle('is-collapsed', collapsible);
+    if (toggle) {
+        toggle.hidden = !collapsible;
+        toggle.dataset.total = String(related.length);
+        toggle.textContent = collapsible ? `展开全部 ${related.length} 个替代型号` : '';
+    }
+    const cell = (label, value, primary = false) => {
+        const raw = detailValue(value);
+        const tag = primary ? 'strong' : 'b';
+        return `<div class="sales-detail-substitute-cell"><span>${label}</span>`
+            + `<${tag}${raw ? '' : ' class="sales-detail-info-empty"'} title="${escapeSalesHtml(raw || '—')}">${escapeSalesHtml(raw || '—')}</${tag}></div>`;
+    };
+    list.innerHTML = related.map(index => {
+        const sub = salesState.items[index];
+        return `<div class="sales-detail-substitute-item">
+            ${cell('替代型号', sub.model || sub.product_name, true)}
+            ${cell('品牌', sub.product_brand)}
+            ${cell('适用范围', sub.applicable_elevator_brand)}
+            <button type="button" class="sales-detail-substitute-open" onclick="openSalesProductDetail(${index})">查看替代型号详情</button>
+        </div>`;
+    }).join('');
+}
+
+function toggleSalesDetailSubstitutes() {
+    const box = document.getElementById('salesDetailSubstitutes');
+    const toggle = document.getElementById('salesDetailSubstitutesToggle');
+    if (!box || !toggle || toggle.hidden) return;
+    const collapsed = box.classList.toggle('is-collapsed');
+    toggle.textContent = collapsed ? `展开全部 ${toggle.dataset.total || ''} 个替代型号` : '收起';
+}
+
 // 一键询价要带价，默认选中第一个界面有价的档位：不含票→专票→普票；全空则不选
 function pickDefaultSalesPriceType() {
     activeSalesSelectedPriceType = ['no_tax', 'special', 'general']
@@ -1136,7 +1190,6 @@ function openSalesProductDetail(index) {
     setSalesDetailMeta('salesDetailModelItem', 'salesDetailModel', item.model);
     setSalesDetailMeta('salesDetailBrandItem', 'salesDetailBrand', item.product_brand);
     setSalesDetailMeta('salesDetailCategoryItem', 'salesDetailCategory', item.product_type);
-    setSalesDetailText('salesDetailSubstitute', detailValue(item.substitute_model));
     // 配件库三种价格各取各的原始值：不含票用 no_tax_price，避免拿含票价兜底后标签对不上
     const noTaxForDetail = isInquiry ? item.display_price
         : (Object.prototype.hasOwnProperty.call(item, 'no_tax_price') ? item.no_tax_price : item.display_price);
@@ -1151,15 +1204,11 @@ function openSalesProductDetail(index) {
     );
     // 配件库的价格标签由 setSalesDetailPrices 按实际兜底情况决定，这里只处理询价来源
     if (isInquiry) setSalesDetailText('salesDetailPriceLabel', '销售参考价');
-    const substituteWrap = document.getElementById('salesDetailSubstituteWrap');
-    if (substituteWrap) {
-        const text = detailValue(document.getElementById('salesDetailSubstitute')?.textContent);
-        substituteWrap.hidden = isInquiry || !text;
-    }
     document.getElementById('salesDetailQuotationWrap').hidden = !isInquiry;
     document.getElementById('salesDetailPostFeeWrap').hidden = !isInquiry;
     document.getElementById('salesDetailPostFeeTaxWrap').hidden = !isInquiry;
     renderSalesDetailInfo(item, source, sourceLabel);
+    renderSalesDetailSubstitutes(item);
     switchSalesDetailTab('info');
     switchSalesDetailBody(source, item);
     const detailImage = document.getElementById('salesDetailImage');
