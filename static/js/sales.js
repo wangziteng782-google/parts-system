@@ -65,6 +65,8 @@ const salesEls = {
 let activeSalesDetailOrderGoodsId = null;
 let activeSalesDetailPartId = null;
 let activeSalesDetailItem = null;
+let activeSalesIqItems = [];
+let activeSalesIqKeyword = '';
 let activeSalesVariantQuotes = [];
 // 全量规格组合（含库里没报价的），用来判断「选了但没这个组合」
 let activeSalesVariantPool = [];
@@ -530,6 +532,123 @@ async function loadSalesCommunications(orderGoodsId) {
     }
 }
 
+// 销售详情「询价记录」：按 part_id 取历史询价，列表显示沟通摘要，展开看报价快照与完整沟通
+async function loadSalesInquiryRecords(partId) {
+    const box = document.getElementById('salesDetailInquiryRecords');
+    const list = document.getElementById('salesIqList');
+    const chatWrap = document.querySelector('#salesDetailChat .sales-detail-table-wrap');
+    if (!box || !list) return;
+    if (salesView.isPortal) { box.hidden = true; if (chatWrap) chatWrap.hidden = false; return; }
+    if (chatWrap) chatWrap.hidden = true;
+    box.hidden = false;
+    list.innerHTML = '<div class="iq-empty">正在加载询价记录...</div>';
+    try {
+        const data = await salesRequest(`/api/sales/parts/${encodeURIComponent(partId)}/inquiry-records`);
+        if (activeSalesDetailPartId !== partId) return;
+        activeSalesIqItems = data.items || [];
+        activeSalesIqKeyword = '';
+        const search = document.getElementById('salesIqSearch');
+        if (search) search.value = '';
+        renderSalesInquiryRecords(list, activeSalesIqItems);
+        const countEl = document.getElementById('salesDetailChatCount');
+        if (countEl) countEl.textContent = `${activeSalesIqItems.length} 条`;
+    } catch (error) {
+        if (activeSalesDetailPartId !== partId) return;
+        list.innerHTML = `<div class="iq-empty">${escapeSalesHtml(error.message)}</div>`;
+    }
+}
+
+function salesIqMoney(value) {
+    if (value === null || value === undefined || String(value).trim() === '') return '—';
+    const num = Number(value);
+    return Number.isFinite(num)
+        ? '¥' + num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : '—';
+}
+
+function salesIqEsc(value) {
+    return escapeSalesHtml(salesText(value, ''));
+}
+
+function salesIqField(label, value, required) {
+    const star = required ? '<i>*</i>' : '';
+    const empty = value ? '' : ' empty';
+    return `<div class="iq-quote-field"><label>${star}${label}</label><div class="val${empty}">${salesIqEsc(value || '—')}</div></div>`;
+}
+
+function toggleSalesInquiryRow(idx) {
+    const row = document.querySelector(`.iq-row[data-row="${idx}"]`);
+    const detail = document.querySelector(`.iq-detailrow[data-detail="${idx}"]`);
+    if (!row || !detail) return;
+    const open = !row.classList.contains('open');
+    row.classList.toggle('open', open);
+    detail.classList.toggle('open', open);
+}
+
+function renderSalesInquiryRecords(box, items) {
+    const kw = activeSalesIqKeyword.trim().toLowerCase();
+    const rows = kw
+        ? items.filter(it => [it.date, it.title, it.sub, it.snapshot && it.snapshot.spec,
+            it.snapshot && it.snapshot.supplier, it.snapshot && it.snapshot.source,
+            ...(it.chats || []).map(m => m.content)].join(' ').toLowerCase().includes(kw))
+        : items;
+    const countEl = document.getElementById('salesIqCount');
+    if (countEl) countEl.textContent = String(rows.length);
+    if (!rows.length) {
+        box.innerHTML = `<div class="iq-empty">${items.length ? '没有匹配的询价记录' : '该配件暂无关联的询价记录'}</div>`;
+        return;
+    }
+    box.innerHTML = '<table class="iq-list"><thead><tr>' +
+        '<th style="width:12%;">询价时间</th><th>沟通摘要</th>' +
+        '<th style="width:16%;">报价</th><th style="width:9%;">沟通</th><th style="width:44px;"></th>' +
+        '</tr></thead><tbody>' + rows.map((it, idx) => {
+            const snap = it.snapshot || {};
+            const chatsHtml = it.chats.length
+                ? '<div class="iq-chat"><table><thead><tr><th>序号</th><th>沟通内容</th><th>创建人</th><th>时间</th></tr></thead><tbody>' +
+                  it.chats.map((m, i) =>
+                      `<tr><td class="iq-seq">${i + 1}</td>` +
+                      `<td class="iq-content">${salesIqEsc(m.content)}</td>` +
+                      `<td class="iq-who">${salesIqEsc(m.creator)}</td>` +
+                      `<td class="iq-time">${salesIqEsc(m.create_time)}</td></tr>`
+                  ).join('') + '</tbody></table></div>'
+                : '<div class="iq-none">该条询价无沟通记录</div>';
+            // 列表只显示报价，不再带「快照」小字；cost 仍在展开的快照卡片里
+            const quoteHtml = it.quote
+                ? `<span class="iq-price">${salesIqMoney(it.quote)}</span>`
+                : '<span class="iq-price pending">—</span>';
+            const click = `onclick="toggleSalesInquiryRow(${idx})"`;
+            const hasSnapshot = !!(snap.supplier || snap.source || snap.brand || snap.ele_brand ||
+                snap.spec || snap.warehouse || snap.reminder || it.cost || snap.profit_rate || it.quote);
+            const snapshotHtml = hasSnapshot
+                ? '<div class="iq-detail-col"><div class="blk-t">商品快照</div><div class="iq-quote">' +
+                  `<div class="iq-quote-head"><span class="iq-quote-radio"></span><span class="iq-quote-title">${salesIqEsc(snap.supplier || '供应商')}　报价 #1</span></div>` +
+                  '<div class="iq-quote-body">' +
+                  salesIqField('供应商', snap.supplier, 1) + salesIqField('报价来源', snap.source, 1) +
+                  salesIqField('商品品牌', snap.brand, 0) + salesIqField('电梯品牌', snap.ele_brand, 0) +
+                  `<div class="iq-quote-field wide"><label>规格型号</label><div class="val${snap.spec ? '' : ' empty'}">${salesIqEsc(snap.spec || '—')}</div></div>` +
+                  salesIqField('发货仓库', snap.warehouse, 0) + salesIqField('销售提点', snap.reminder, 0) +
+                  salesIqField(it.cost_label || '采购价', it.cost, 0) + `<div class="iq-quote-field"><label>利润系数</label><div class="val${snap.profit_rate ? '' : ' empty'}">${snap.profit_rate ? salesIqEsc(snap.profit_rate) + '%' : '—'}</div></div>` +
+                  '</div>' +
+                  `<div class="iq-quote-foot"><span class="formula">${salesIqEsc(it.cost_label || '采购价')} ${salesIqMoney(it.cost)}</span><span class="total">${salesIqMoney(it.quote)}</span></div>` +
+                  '</div></div>'
+                : '';
+            // 悬停显示完整原文：有沟通看末条，无沟通看询价描述
+            const fullTitle = it.chats.length ? it.chats[it.chats.length - 1].content : (it.sub || it.title);
+            return `<tr class="iq-row" data-row="${idx}">` +
+                `<td class="iq-line" ${click}><span class="iq-date">${salesIqEsc(it.date)}</span></td>` +
+                `<td class="iq-line" ${click}><span class="iq-title" title="${salesIqEsc(fullTitle)}">${salesIqEsc(it.title)}</span>` +
+                (snap.spec ? `<span class="iq-sub" title="${salesIqEsc(snap.spec)}">规格型号：${salesIqEsc(snap.spec)}</span>` : '') + '</td>' +
+                `<td class="iq-line" ${click}>${quoteHtml}</td>` +
+                `<td class="iq-line" ${click}><span class="iq-chats${it.chats.length ? ' has' : ''}">${it.chats.length ? `<b>${it.chats.length}</b> 条` : '—'}</span></td>` +
+                `<td class="iq-line iq-arrow" ${click}><i class="iq-arrow-icon">▶</i></td>` +
+                '</tr>' +
+                `<tr class="iq-detailrow" data-detail="${idx}"><td colspan="5"><div class="iq-detail"><div class="iq-detail-grid${hasSnapshot ? '' : ' one-col'}">` +
+                snapshotHtml +
+                `<div class="iq-detail-col"><div class="blk-t">沟通记录 · ${it.chats.length} 条</div>${chatsHtml}</div>` +
+                '</div></div></td></tr>';
+        }).join('') + '</tbody></table>';
+}
+
 // 「性质：原厂；颜色：黑屏」→ [{ key: '性质', value: '原厂' }, ...]
 function parseSalesSpecs(label) {
     return String(label || '')
@@ -734,9 +853,10 @@ function syncSalesDetailInquiryButton() {
     if (!button) return;
     const isParts = activeSalesDetailItem?.record_source !== 'inquiry';
     const hasSpec = activeSalesVariantPool.length > 0;
-    // 没有规格等于不用选，直接可询价；有规格必须命中一条有报价的组合
-    const ready = activeSalesVariantLoaded && (!hasSpec || activeSalesSpecState === 'matched');
-    // 询价来源不显示；配件库来源常驻，规格没选好就置灰
+    const hasDraft = typeof window.inquiryHasDraft === 'function' && window.inquiryHasDraft();
+    // 没有规格或已有草稿可直接加入；新建询价仍要求有规格就命中一条有报价的组合
+    const ready = activeSalesVariantLoaded && (!hasSpec || activeSalesSpecState === 'matched' || hasDraft);
+    // 询价来源不显示；配件库来源常驻，规格没选好且没草稿就置灰
     button.hidden = !isParts;
     button.disabled = !ready;
     // 已有询价草稿时按钮改成「加入询价单」，点一下是追加而不是新建
@@ -746,6 +866,7 @@ function syncSalesDetailInquiryButton() {
     const showNotice = isParts && activeSalesVariantLoaded && hasSpec;
     notice.hidden = !showNotice;
 }
+window.syncSalesDetailInquiryButton = syncSalesDetailInquiryButton;
 
 let activeSalesDetailImages = [];
 let activeSalesDetailImageIndex = 0;
@@ -849,9 +970,7 @@ function switchSalesDetailBody(mode, item) {
     const isInquiry = mode === 'inquiry';
     partsBody.hidden = isInquiry;
     inquiryBody.hidden = !isInquiry;
-    // 配件没有关联询价记录，那个标签页永远是空的，藏掉
-    const chatTab = document.querySelector('[data-sales-tab="chat"]');
-    if (chatTab) chatTab.hidden = !isInquiry;
+    // 配件来源也展示询价记录页签；没有关联记录时由接口返回空列表
     if (!isInquiry) switchSalesDetailTab('info');
     if (!isInquiry || !item) return;
 
@@ -1043,11 +1162,19 @@ function openSalesProductDetail(index) {
     } else {
         setSalesChatContent('0 条', '<tr><td colspan="6" class="sales-detail-empty">这笔询价没有沟通记录</td></tr>');
     }
+    // 询价来源沿用旧沟通表，配件来源用询价记录列表，两者互斥
+    const iqRecordsBox = document.getElementById('salesDetailInquiryRecords');
+    const chatTableWrap = document.querySelector('#salesDetailChat .sales-detail-table-wrap');
+    if (iqRecordsBox) iqRecordsBox.hidden = true;
+    if (chatTableWrap) chatTableWrap.hidden = false;
     const partId = Number(item.id);
     const loadVariantQuotes = source === 'parts' && Number.isInteger(partId) && partId > 0;
     activeSalesDetailPartId = loadVariantQuotes ? partId : null;
     salesEls.detailPartsPrices.hidden = !loadVariantQuotes;
-    if (loadVariantQuotes) loadSalesPartVariantQuotes(partId, item);
+    if (loadVariantQuotes) {
+        loadSalesPartVariantQuotes(partId, item);
+        loadSalesInquiryRecords(partId);
+    }
     salesEls.detailOverlay.classList.add('show');
     salesEls.detailOverlay.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
@@ -1339,6 +1466,11 @@ function bindSalesEvents() {
     // 门户不渲染反馈弹窗与询价入口，这里全部用可选链，缺元素不抛错
     document.getElementById('salesFeedbackOpenButton')?.addEventListener('click', openSalesFeedback);
     document.getElementById('salesFeedbackCloseButton')?.addEventListener('click', closeSalesFeedback);
+    document.getElementById('salesIqSearch')?.addEventListener('input', event => {
+        activeSalesIqKeyword = event.target.value.trim().toLowerCase();
+        const list = document.getElementById('salesIqList');
+        if (list) renderSalesInquiryRecords(list, activeSalesIqItems);
+    });
     salesEls.feedbackDescription?.addEventListener('input', () => {
         salesEls.feedbackDescriptionCount.textContent = String(salesEls.feedbackDescription.value.length);
         if (salesEls.feedbackDescription.value.trim()) {

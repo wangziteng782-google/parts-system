@@ -9,6 +9,8 @@ const OA_TOKEN_STORAGE = 'oa_admin_token';
 // OA 现有能力：创建询价商品 + 客户沟通记录（无创建订单接口）
 const OA_GOODS_CREATE = '/admin/QueryOrderGoods/createOrEdit';
 const OA_CHAT_CREATE = '/admin/CommunicationRecords/createOrEdit';
+const OA_MISSION_LIST = '/admin/QueryGoodsMission/list';
+const OA_QA_CREATE = '/admin/QueryGoodsQa/createOrEdit';
 const OA_CONFIG = '/admin/QueryOrder/config';
 const OA_UPLOAD = '/admin/Attachment/upload';
 
@@ -248,19 +250,22 @@ function findDuplicateGood(prefill) {
         Number(good.partId) === partId && String(good.variantGroupId || '') === groupId) || null;
 }
 
-// 草稿里已有该商品：只同步这次点选的价格和发票，不动用户手填的其它字段
-function applyPickedPriceToGood(good, prefill) {
-    if (!inquiryState.priceType || !detailValue(inquiryState.priceAmount)) return false;
-    const amount = detailValue(inquiryState.priceAmount);
-    if (inquiryState.priceType === 'no_tax') {
-        good.goods_price = amount;
-        good.goods_price_tax = '';
-    } else {
-        good.goods_price = '';
-        good.goods_price_tax = amount;
-    }
-    good.invoice = prefill.invoice;
-    return true;
+// 草稿里已有该商品：按当前入口重算来源，并同步该入口控制的字段，其它手填字段不动
+function applyEntryToGood(good, prefill) {
+    const setIfPresent = field => {
+        if (Object.prototype.hasOwnProperty.call(prefill, field)) good[field] = prefill[field];
+    };
+    good.source = currentGoodsSource();
+    setIfPresent('goods_name');
+    good.goods_spec = prefill.goods_spec || '';
+    good.goods_describe = prefill.goods_describe || '';
+    good.goods_price = prefill.goods_price || '';
+    good.goods_price_tax = prefill.goods_price_tax || '';
+    setIfPresent('invoice');
+    setIfPresent('warehouse');
+    setIfPresent('factory');
+    setIfPresent('ele_brand');
+    good.remoteImages = prefill.remoteImages || [];
 }
 
 // 回到已有草稿：不重选客户、不重置已填内容，只把这次选的商品追加一行
@@ -283,12 +288,9 @@ async function resumeInquiry(sourceItem = null, options = {}) {
         const prefill = goodsPrefill(sourceItem);
         const duplicate = findDuplicateGood(prefill);
         if (duplicate) {
-            if (applyPickedPriceToGood(duplicate, prefill)) {
-                renderGoodsRows();
-                showSalesToast('该商品已在询价单中，已按当前点选价格更新', 'success');
-            } else {
-                showSalesToast('该商品已在询价单中', 'error');
-            }
+            applyEntryToGood(duplicate, prefill);
+            renderGoodsRows();
+            showSalesToast('该商品已在询价单中，已按当前入口更新', 'success');
             return;
         }
         addGoodsRow(prefill);
@@ -359,6 +361,7 @@ function syncInquiryEntryLabel() {
     }
 }
 window.syncInquiryEntryLabel = syncInquiryEntryLabel;
+window.inquiryHasDraft = () => Boolean(inquiryState.drafting && inquiryState.client);
 
 // 关掉询价表单：草稿已定客户就整段收起（草稿留着），没选客户才回到选择客户
 function backToClientPicker() {
@@ -458,6 +461,7 @@ async function selectClient(client) {
     closePicker();
     openInquiryForm();
     syncInquiryEntryLabel();
+    window.syncSalesDetailInquiryButton?.();
     const keyword = salesSearchKeyword();
     // 品牌下拉存的是 OA 的 id，得先有配置才能按名字对上
     await ensureOaConfig();
@@ -1302,14 +1306,54 @@ async function createOaChat(chat) {
             talk_time: chat.talk_time,
             is_gai_zao_ke_hu: chat.is_gai_zao_ke_hu,
             category: chat.category,
+            quote_source: chat.quote_source,
             zhi_ti_num: chat.zhi_ti_num,
             fu_ti_num: chat.fu_ti_num,
         }),
     });
 }
 
-// 一键询价后把询价商品和配件库 SKU 绑上；失败只记日志，不影响询价本身
+// 商品创建时 OA 同步生成采购任务；按 order_goods_id 找回任务，才能写采购端沟通
+async function findOaPurchaseMissions(orderGoodsId) {
+    const data = await oaRequest(`${OA_MISSION_LIST}?order_goods_id=${encodeURIComponent(orderGoodsId)}`);
+    const list = data?.list || [];
+    return list.filter(mission => {
+        if (Number(mission.order_goods_id) !== Number(orderGoodsId)) return false;
+        if (Number(mission.delete_time || 0)) return false;
+        // 纯运费任务不是配件询价任务，不重复写销售原始沟通
+        const type = String(mission.mission_type ?? '');
+        return type !== '2' && type !== '运费';
+    });
+}
+
+// 把销售原始沟通同步到采购任务；失败只留日志，不影响询价单提交
+async function reportPurchaseChat(orderGoodsId, chat) {
+    try {
+        const missions = await findOaPurchaseMissions(orderGoodsId);
+        for (const mission of missions) {
+            const missionId = Number(mission.id || 0);
+            if (!missionId) continue;
+            await oaRequest(OA_QA_CREATE, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    id: 0,
+                    mission_id: missionId,
+                    qa_id: null,
+                    content: chat.content,
+                    attachments: '',
+                    quote_source: chat.quote_source,
+                }),
+            });
+        }
+    } catch (error) {
+        console.error('[purchase-chat] 采购沟通补写失败', orderGoodsId, error);
+    }
+}
+
+// 一键询价后把询价商品和配件库 SKU 绑上；只有采购来源才有关联价值
 async function reportInquiryLink(orderGoodsId, good) {
+    if (String(good.source || '').trim() !== '采购') return;
     const partId = Number(good.partId) || 0;
     const groupId = String(good.variantGroupId || '').trim();
     if (!orderGoodsId || (!partId && !groupId)) return;
@@ -1405,6 +1449,7 @@ async function submitInquiry() {
             if (!goodsId) throw new Error('创建询价商品失败');
             createdIds.push(goodsId);
             await reportInquiryLink(goodsId, good);
+            await reportPurchaseChat(goodsId, chat);
         }
         showSalesToast(`询价单已生成，含 ${goods.length} 个商品`, 'success');
         // 提交成功才算这单结束，草稿清掉，下次重新选客户
@@ -1412,6 +1457,7 @@ async function submitInquiry() {
         inquiryState.pickingGoods = false;
         hideDraftBar();
         syncInquiryEntryLabel();
+        window.syncSalesDetailInquiryButton?.();
         closeInquiry(true);
         loadSalesProducts();
     } catch (error) {

@@ -1121,6 +1121,107 @@ async def sales_parts_variant_quotes(part_id: int):
     return _fetch_parts_variant_quotes(part_id)
 
 
+@app.get("/api/sales/parts/{part_id}/inquiry-records")
+async def sales_parts_inquiry_records(part_id: int):
+    """销售详情「询价记录」：该配件关联的历史询价，含报价快照与完整沟通。"""
+    if part_id <= 0:
+        raise HTTPException(status_code=400, detail="无效的配件 ID")
+    try:
+        items = _fetch_parts_inquiry_records(part_id)
+    except Exception as exc:
+        logger.warning("[销售查询] 询价记录读取失败 | part_id=%s | error=%s", part_id, exc)
+        raise HTTPException(status_code=503, detail="询价记录暂时无法读取") from exc
+    return {"items": items}
+
+def _plain_summary(text, limit: int = 40) -> str:
+    """规则摘要：把换行/多空格压成单空格，超过 limit 字截断补省略号。"""
+    flat = " ".join(str(text or "").split())
+    return flat if len(flat) <= limit else flat[:limit] + "…"
+
+
+def _fetch_parts_inquiry_records(part_id: int) -> list:
+    """按 part_id 从桥表取询价，逐条补选中报价和沟通。查询失败不拖垮详情页。"""
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """SELECT r.inquiry_mission_id, r.order_goods_id, r.inquiry_time,
+                      r.goods_describe, r.specification, r.product_brand, r.price_label
+                 FROM part_inquiries p
+                 JOIN inquiry_records r ON r.inquiry_mission_id = p.inquiry_mission_id
+                WHERE p.part_id = %s
+                  -- 无沟通或全无报价的询价没参考价值，DB 层直接挡掉，避免逐条查完再丢
+                  AND EXISTS (SELECT 1 FROM inquiry_communications c
+                               WHERE c.order_goods_id = r.order_goods_id)
+                  AND EXISTS (SELECT 1 FROM inquiry_quotes q
+                               WHERE q.mission_id = r.inquiry_mission_id
+                                 AND q.purchase_price IS NOT NULL AND q.purchase_price <> '')
+                ORDER BY r.inquiry_time DESC, r.inquiry_mission_id DESC""",
+            [part_id],
+        )
+        rows = cursor.fetchall()
+        result = []
+        for row in rows:
+            mission_id = row["inquiry_mission_id"]
+            order_goods_id = row["order_goods_id"]
+            cursor.execute(
+                """SELECT supplier_name, purchase_source, factory_name, ele_brand_name,
+                          goods_spec, warehouse, reminder, jh_goods_price,
+                          jh_goods_price_has_tax, profit_rate, purchase_price, is_selected
+                     FROM inquiry_quotes
+                    WHERE mission_id = %s
+                    ORDER BY is_selected DESC, id DESC LIMIT 1""",
+                [mission_id],
+            )
+            quote = cursor.fetchone() or {}
+            cursor.execute(
+                """SELECT content, creator, create_time, attachments
+                     FROM inquiry_communications
+                    WHERE order_goods_id = %s
+                    ORDER BY create_time ASC, id ASC""",
+                [order_goods_id],
+            )
+            chats = cursor.fetchall()
+            describe = row.get("goods_describe") or ""
+            spec = row.get("specification") or ""
+            summary = chats[-1].get("content") if chats else None
+            has_tax = quote.get("jh_goods_price_has_tax")
+            result.append({
+                "mission_id": mission_id,
+                "order_goods_id": order_goods_id,
+                "date": str(row.get("inquiry_time") or "")[:10],
+                # 主标题取末条沟通摘要；副标题放规格型号，作为「这是哪个配件」的上下文
+                "title": _plain_summary(summary or describe),
+                "sub": spec,
+                "quote": _plain_price(quote.get("purchase_price")),
+                "cost": _plain_price(has_tax or quote.get("jh_goods_price")),
+                "cost_label": "含税采购价" if has_tax else "无税采购价",
+                "price_label": row.get("price_label") or "",
+                "snapshot": {
+                    "supplier": quote.get("supplier_name") or "",
+                    "source": quote.get("purchase_source") or "",
+                    "brand": quote.get("factory_name") or "",
+                    "ele_brand": quote.get("ele_brand_name") or "",
+                    "spec": quote.get("goods_spec") or row.get("specification") or "",
+                    "warehouse": quote.get("warehouse") or "",
+                    "reminder": quote.get("reminder") or "",
+                    "profit_rate": quote.get("profit_rate") or "",
+                },
+                "chats": [
+                    {
+                        "content": c.get("content") or "",
+                        "creator": c.get("creator") or "",
+                        "create_time": str(c.get("create_time") or "")[:16],
+                        "attachments": parse_image_urls(c.get("attachments")),
+                    }
+                    for c in chats
+                ],
+            })
+        return result
+    finally:
+        conn.close()
+
+
 @app.post("/api/sales/inquiry-links")
 async def create_sales_inquiry_link(req: SalesInquiryLinkRequest):
     """一键询价成功后立刻记下询价商品与 SPU/SKU 的关联。
