@@ -652,21 +652,21 @@ function radioGroup(field, items, value, groupName) {
 }
 
 // OA 表单里这些字段都是 el-select，统一做成可输入筛选的下拉
-function optionSelect(field, items, value, placeholder = '请选择', allowCreate = false) {
+function optionSelect(field, items, value, placeholder = '请选择', allowCreate = false, inputId = '') {
     const list = items.map(item => ({value: String(item.value), label: String(item.label)}));
     const selected = list.find(item => item.value === String(value));
     const label = selected ? selected.label : '';
     const options = list.map(item => `<li data-value="${escapeSalesHtml(item.value)}">${escapeSalesHtml(item.label)}</li>`).join('');
     return `<span class="inquiry-select" data-select${allowCreate ? ' data-create' : ''}>
         <input type="text" class="inquiry-select-input" value="${escapeSalesHtml(label)}" data-label="${escapeSalesHtml(label)}" placeholder="${placeholder}" autocomplete="off">
-        <input type="hidden" data-field="${field}" value="${selected ? escapeSalesHtml(selected.value) : ''}">
+        <input type="hidden"${inputId ? ` id="${escapeSalesHtml(inputId)}"` : ''} data-field="${field}" value="${selected ? escapeSalesHtml(selected.value) : ''}">
         <ul class="inquiry-select-options" hidden>${options}</ul>
     </span>`;
 }
 
-function configSelect(field, value) {
+function configSelect(field, value, inputId = '') {
     const items = (inquiryState.config?.[field] || []).map(item => ({value: item.id, label: item.name}));
-    return optionSelect(field, items, value, items.length ? '其他请输入后选择' : '加载中…');
+    return optionSelect(field, items, value, items.length ? '其他请输入后选择' : '加载中…', false, inputId);
 }
 
 // 图标取自 OA 前端 bundle 里 YxfUpload 用的 Element Plus 图标
@@ -1566,6 +1566,23 @@ function closeSelect(box) {
     box.querySelector('.inquiry-select-options').hidden = true;
 }
 
+// 输入框内容被删空时把已选项一并清掉，避免失焦或重渲染又恢复成原值
+function clearSelect(box) {
+    if (!box) return;
+    const input = box.querySelector('.inquiry-select-input');
+    const hidden = box.querySelector('[data-field]');
+    if (input) {
+        input.value = '';
+        input.dataset.label = '';
+        input.dataset.hint = '0';
+        input.classList.remove('is-hint');
+    }
+    if (hidden && hidden.value) {
+        hidden.value = '';
+        hidden.dispatchEvent(new Event('change', {bubbles: true}));
+    }
+}
+
 function ensureSelectItem(panel, className, defaultText = '') {
     let item = panel.querySelector(`li.${className}`);
     if (!item) {
@@ -1609,7 +1626,7 @@ function filterSelect(box, keyword) {
 }
 
 function openSelect(box) {
-    inquiryEls.goodsRows.querySelectorAll('[data-select].is-open').forEach(other => {
+    document.querySelectorAll('[data-select].is-open').forEach(other => {
         if (other !== box) closeSelect(other);
     });
     const input = box.querySelector('.inquiry-select-input');
@@ -1639,87 +1656,99 @@ function pickSelect(item) {
     hidden.dispatchEvent(new Event('change', {bubbles: true}));
 }
 
-inquiryEls.goodsRows?.addEventListener('focusin', event => {
-    const box = event.target.closest?.('[data-select]');
-    if (box && event.target.classList.contains('inquiry-select-input')) openSelect(box);
-});
+// 询价表单和一键下单表单共用这套可输入筛选的下拉
+function bindSearchableSelects(root) {
+    if (!root) return;
+    root.addEventListener('focusin', event => {
+        const box = event.target.closest?.('[data-select]');
+        if (box && event.target.classList.contains('inquiry-select-input')) openSelect(box);
+    });
 
-inquiryEls.goodsRows?.addEventListener('input', event => {
-    const box = event.target.closest('[data-select]');
-    if (!box || !event.target.classList.contains('inquiry-select-input')) return;
-    const input = event.target;
-    // 灰字状态下开始打字，用输入的内容整段替换掉已选文案
-    if (input.dataset.hint === '1') {
-        const label = input.dataset.label || '';
-        if (label && input.value.startsWith(label)) input.value = input.value.slice(label.length);
-        input.dataset.hint = '0';
-        input.classList.remove('is-hint');
-    }
-    box.querySelector('.inquiry-select-options').hidden = false;
-    filterSelect(box, input.value);
-});
+    root.addEventListener('input', event => {
+        const box = event.target.closest('[data-select]');
+        if (!box || !event.target.classList.contains('inquiry-select-input')) return;
+        const input = event.target;
+        // 灰字状态下开始打字，用输入的内容整段替换掉已选文案
+        if (input.dataset.hint === '1') {
+            const label = input.dataset.label || '';
+            if (label && input.value.startsWith(label)) input.value = input.value.slice(label.length);
+            input.dataset.hint = '0';
+            input.classList.remove('is-hint');
+        }
+        box.querySelector('.inquiry-select-options').hidden = false;
+        // 内容删空就清掉已选项，失焦或重渲染时不会又恢复成原来的品牌
+        if (!input.value.trim()) clearSelect(box);
+        filterSelect(box, input.value);
+    });
 
-inquiryEls.goodsRows?.addEventListener('mousedown', event => {
-    // 点面板时别让输入框失焦，否则面板会先被关掉
-    if (event.target.closest('.inquiry-select-options')) event.preventDefault();
-});
+    root.addEventListener('mousedown', event => {
+        // 点面板时别让输入框失焦，否则面板会先被关掉
+        if (event.target.closest('.inquiry-select-options')) event.preventDefault();
+    });
 
-inquiryEls.goodsRows?.addEventListener('focusout', event => {
-    const box = event.target.closest?.('[data-select]');
-    if (box && !box.contains(event.relatedTarget)) closeSelect(box);
-});
+    root.addEventListener('focusout', event => {
+        const box = event.target.closest?.('[data-select]');
+        if (box && !box.contains(event.relatedTarget)) closeSelect(box);
+    });
 
-inquiryEls.goodsRows?.addEventListener('click', event => {
-    // 下拉在 <label> 里：不 preventDefault 的话，点选项会被 label 转发成对输入框的点击，
-    // 面板刚关掉又被 openSelect 打开，看起来就是“选完列表不消失”
-    const panel = event.target.closest('.inquiry-select-options');
-    if (panel) {
-        event.preventDefault();
-        const item = event.target.closest('li');
-        if (item && !item.classList.contains('is-empty')) pickSelect(item);
-        return;
-    }
-    const input = event.target.closest('.inquiry-select-input');
-    if (input) openSelect(input.closest('[data-select]'));
-});
-
-inquiryEls.goodsRows?.addEventListener('keydown', event => {
-    const box = event.target.closest?.('[data-select]');
-    if (!box) return;
-    const items = Array.from(box.querySelectorAll('.inquiry-select-options li'))
-        .filter(item => !item.hidden && !item.classList.contains('is-empty'));
-    if (event.key === 'Escape') {
-        event.stopPropagation();
-        closeSelect(box);
-        return;
-    }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        event.preventDefault();
-        if (box.querySelector('.inquiry-select-options').hidden) {
-            openSelect(box);
+    root.addEventListener('click', event => {
+        // 下拉在 <label> 里：不 preventDefault 的话，点选项会被 label 转发成对输入框的点击，
+        // 面板刚关掉又被 openSelect 打开，看起来就是“选完列表不消失”
+        const panel = event.target.closest('.inquiry-select-options');
+        if (panel) {
+            event.preventDefault();
+            const item = event.target.closest('li');
+            if (item && !item.classList.contains('is-empty')) pickSelect(item);
             return;
         }
-        const active = box.querySelector('li.is-active');
-        const index = active ? items.indexOf(active) : -1;
-        const next = event.key === 'ArrowDown'
-            ? Math.min(items.length - 1, index + 1)
-            : Math.max(0, index - 1);
-        items.forEach(item => item.classList.remove('is-active'));
-        items[next]?.classList.add('is-active');
-        return;
-    }
-    if (event.key === 'Enter') {
-        event.preventDefault();
-        const active = box.querySelector('li.is-active') || items[0];
-        if (active) pickSelect(active);
-    }
-});
+        const input = event.target.closest('.inquiry-select-input');
+        if (input) openSelect(input.closest('[data-select]'));
+    });
+
+    root.addEventListener('keydown', event => {
+        const box = event.target.closest?.('[data-select]');
+        if (!box) return;
+        const items = Array.from(box.querySelectorAll('.inquiry-select-options li'))
+            .filter(item => !item.hidden && !item.classList.contains('is-empty'));
+        if (event.key === 'Escape') {
+            event.stopPropagation();
+            closeSelect(box);
+            return;
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (box.querySelector('.inquiry-select-options').hidden) {
+                openSelect(box);
+                return;
+            }
+            const active = box.querySelector('li.is-active');
+            const index = active ? items.indexOf(active) : -1;
+            const next = event.key === 'ArrowDown'
+                ? Math.min(items.length - 1, index + 1)
+                : Math.max(0, index - 1);
+            items.forEach(item => item.classList.remove('is-active'));
+            items[next]?.classList.add('is-active');
+            return;
+        }
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            const active = items.find(item => item.classList.contains('is-active'));
+            const keyword = event.target.value.trim();
+            // 没输入内容时不自动选第一项：删空后就该保持为空
+            const target = active || (keyword ? items[0] : null);
+            if (target) pickSelect(target);
+            else closeSelect(box);
+        }
+    });
+}
 
 document.addEventListener('mousedown', event => {
     if (!event.target.closest?.('[data-select]')) {
-        inquiryEls.goodsRows?.querySelectorAll('[data-select].is-open').forEach(closeSelect);
+        document.querySelectorAll('[data-select].is-open').forEach(closeSelect);
     }
 });
+
+bindSearchableSelects(inquiryEls.goodsRows);
 
 inquiryEls.goodsRows?.addEventListener('dragover', event => {
     const zone = event.target.closest('[data-drop-zone]');
