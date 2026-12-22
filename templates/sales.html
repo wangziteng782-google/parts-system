@@ -6,7 +6,7 @@
     <title>{% if view_mode|default('internal') == 'internal' %}销售商品查询{% else %}易梯 - 电梯配件{% endif %}</title>
     <link rel="icon" href="/static/img/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/static/img/site-logo.png">
-    <link rel="stylesheet" href="/static/css/sales.css?v=20261216-27">
+    <link rel="stylesheet" href="/static/css/sales.css?v=20261222-1">
     {% if view_mode|default('internal') != 'internal' %}
     <link rel="stylesheet" href="/static/css/portal-contact.css?v=20261130-2">
     {% endif %}
@@ -28,7 +28,7 @@
                 <div class="topbar-status">
                     <span class="status-dot"></span>
                     {% if view_mode|default('internal') == 'internal' %}
-                    内部销售商品与询价参考库
+                    易梯内部产品库
                     {% else %}
                     商品价格查询系统
                     {% endif %}
@@ -45,14 +45,19 @@
                     </div>
                 </a>
 
-                <form class="sales-search" id="salesSearchForm">
-                    <input id="salesSearchInput" type="search" autocomplete="off"
-                           placeholder="产品名称、品牌或型号，空格分隔多个条件，如：高盛 10mm">
-                    <button type="submit" aria-label="搜索商品">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"/></svg>
-                        搜索
-                    </button>
-                </form>
+                <div class="sales-search-wrap">
+                    <form class="sales-search" id="salesSearchForm">
+                        <input id="salesSearchInput" type="search" autocomplete="off"
+                               placeholder="产品名称、品牌或型号，空格分隔多个条件，如：高盛 10mm">
+                        <button type="submit" aria-label="搜索商品">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"/></svg>
+                            搜索
+                        </button>
+                    </form>
+                    {% if view_mode|default('internal') == 'internal' %}
+                    <a class="sales-bulk-button" href="/bulk">批量搜索</a>
+                    {% endif %}
+                </div>
 
             </div>
         </div>
@@ -293,6 +298,14 @@
                     <span>欢迎提交问题，帮助我们持续完善配件资料</span>
                 </div>
                 <div class="sales-detail-actions">
+                    <button type="button" class="sales-detail-order" id="salesDetailOrderButton">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M3 4h2l2.4 11a2 2 0 0 0 2 1.5h7.7a2 2 0 0 0 2-1.5L20.5 8H6"/>
+                            <circle cx="10" cy="20" r="1"/>
+                            <circle cx="17" cy="20" r="1"/>
+                        </svg>
+                        一键下单
+                    </button>
                     <button type="button" class="sales-detail-inquiry" id="salesDetailInquiryButton" hidden>
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.4 8.6 8.6 0 0 1-3.9-.9L3 21l1.9-5.4a8.4 8.4 0 0 1-.9-3.9A8.4 8.4 0 0 1 12.5 3a8.4 8.4 0 0 1 8.5 8.5Zm-12-1.5h7"/>
@@ -459,8 +472,8 @@
                                 <select id="salesInquiryQuoteSource">
                                     <option value="">请选择</option>
                                     <option value="采购">采购</option>
-                                    <option value="销售">销售</option>
-                                    <option value="工具箱">工具箱</option>
+                                    <option value="商品库">商品库</option>
+                                    <option value="产品库">产品库</option>
                                 </select>
                             </label>
                         </div>
@@ -485,6 +498,232 @@
             </footer>
         </section>
     </div>
+
+    <div class="sales-inquiry-overlay picker" id="salesOrderClientOverlay" aria-hidden="true">
+        <section class="sales-inquiry-modal inquiry-client-picker" role="dialog" aria-modal="true" aria-labelledby="salesOrderClientTitle">
+            <header class="sales-inquiry-header">
+                <div>
+                    <h2 id="salesOrderClientTitle">选择客户</h2>
+                    <p>按姓名或手机号搜索，选中后填写订单信息</p>
+                </div>
+                <button type="button" class="sales-inquiry-close" id="salesOrderPickerClose" aria-label="关闭">×</button>
+            </header>
+            <div class="sales-inquiry-body">
+                <div class="inquiry-client-search">
+                    <input type="text" id="salesOrderClientKeyword" placeholder="输入客户姓名或手机号" autocomplete="off">
+                    <button type="button" id="salesOrderClientSearch">搜索</button>
+                </div>
+                <div class="inquiry-client-table-wrap">
+                    <table class="inquiry-client-table">
+                        <thead>
+                            <tr><th>客户</th><th>电话</th><th>公司</th><th>类型</th><th>直梯</th><th>扶梯</th><th>销售员</th></tr>
+                        </thead>
+                        <tbody id="salesOrderClientList"></tbody>
+                    </table>
+                </div>
+                <div class="inquiry-client-pager">
+                    <span id="salesOrderClientCount">共 0 条</span>
+                    <button type="button" id="salesOrderClientPrev">上一页</button>
+                    <span id="salesOrderClientPage">1/1</span>
+                    <button type="button" id="salesOrderClientNext">下一页</button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <div class="sales-inquiry-overlay" id="salesOrderOverlay" aria-hidden="true">
+        <section class="sales-inquiry-modal sales-order-modal" role="dialog" aria-modal="true" aria-labelledby="salesOrderTitle">
+            <header class="sales-inquiry-header">
+                <h2 id="salesOrderTitle">订单详情：一键下单</h2>
+                <button type="button" class="sales-inquiry-close" id="salesOrderClose" aria-label="关闭">×</button>
+            </header>
+            <div class="sales-inquiry-body">
+                <div class="inquiry-client-selected" id="salesOrderClientSelected" hidden></div>
+                <div class="order-layout">
+                    <section class="order-col-form">
+                        <div class="order-section">
+                            <div class="order-section-title">项目信息</div>
+                            <div class="order-grid">
+                                <label class="inquiry-field span-2"><span class="inquiry-field-label"><i>*</i>项目元素</span><input type="text" id="salesOrderProjectElement" placeholder="请输入项目元素"></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>来源</span><span class="order-select-slot" id="salesOrderSourceFromSlot"></span></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>客户姓名</span><input type="text" id="salesOrderClientName" placeholder="请输入客户姓名"></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>客户手机号</span><input type="text" id="salesOrderClientPhone" placeholder="请输入客户手机号"></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>职位</span><input type="text" id="salesOrderJob" placeholder="请输入客户职位"></label>
+                            </div>
+                        </div>
+
+                        <div class="order-section">
+                            <div class="order-section-title">付款信息</div>
+                            <div class="order-grid">
+                                <label class="inquiry-field"><span class="inquiry-field-label">应收总额</span><input type="text" id="salesOrderTotalAmount" class="is-readonly" readonly></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label">记录业绩额度</span><input type="text" id="salesOrderPerformanceAmount" class="is-readonly" readonly></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>付款方式</span><select id="salesOrderPayMethod">
+                                    <option value="">请选择</option><option value="0">现付</option><option value="1">账期</option><option value="2">月结</option><option value="3">多笔付</option><option value="99">无费用</option>
+                                </select></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label">待收金额</span><input type="text" id="salesOrderNotReceived" class="is-readonly" readonly></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label">已收金额</span><input type="text" id="salesOrderReceived" class="is-readonly" readonly></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label">付款状态</span><select id="salesOrderPayState">
+                                    <option value="">不填写</option><option value="0">未付款</option><option value="1">部分付款</option><option value="2">已付款</option>
+                                </select></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label">收支方式</span><select id="salesOrderPayChannel">
+                                    <option value="">不填写</option>
+                                    <option value="1">梯润对公</option><option value="2">吾爱对公</option><option value="3">昭道对公</option>
+                                    <option value="30">微信-昭道01</option><option value="31">微信-昭道11</option><option value="5">微信-吾爱01</option>
+                                    <option value="7">第三方平台付款</option><option value="9">支付宝</option><option value="10">丰泰</option>
+                                    <option value="11">溧阳个体户</option><option value="12">易梯供应链</option><option value="1000">现金支付</option><option value="1100">圆保</option>
+                                </select></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label">收款金额</span><input type="text" id="salesOrderPayAmount" placeholder="请输入收款金额"></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label">付款日期</span><input type="date" id="salesOrderTradeDate"></label>
+                                <div class="order-pay-uploads span-2">
+                                    <label class="inquiry-field is-top order-upload-field"><span class="inquiry-field-label">收款图片</span><span class="order-upload" data-order-upload="pay" title="点击上传，也可以复制粘贴图片">
+                                        <input type="file" id="salesOrderPayImage" accept="image/*">
+                                        <img id="salesOrderPayImageThumb" hidden alt="收款图片">
+                                        <span class="order-upload-plus">＋</span>
+                                        <input type="hidden" id="salesOrderPayImageUrl">
+                                    </span></label>
+                                    <label class="inquiry-field is-top"><span class="inquiry-field-label">付款备注</span><textarea id="salesOrderPayRemark" rows="2" placeholder="请输入付款备注"></textarea></label>
+                                </div>
+                                <div class="order-pay-diffs">
+                                    <label class="inquiry-field"><span class="inquiry-field-label">差额总额</span><input type="text" id="salesOrderDifferenceAmount" class="is-readonly" readonly></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">差额税费</span><input type="text" id="salesOrderDifferenceTaxFee" class="is-readonly" readonly></label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="order-section">
+                            <div class="order-section-title">差额返还</div>
+                            <div class="order-grid order-refund-grid">
+                                <div class="order-refund-left">
+                                    <label class="inquiry-field"><span class="inquiry-field-label">返款金额</span><input type="text" id="salesOrderRefundAmount"></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">返款状态</span><select id="salesOrderRefundStatus">
+                                        <option value="">不填写</option><option value="0">待返款</option><option value="2">已驳回</option><option value="3">已返款</option><option value="4">已取消</option>
+                                    </select></label>
+                                </div>
+                                <label class="inquiry-field is-top order-upload-field order-refund-qrcode"><span class="inquiry-field-label">收款码</span><span class="order-upload" data-order-upload="refund" title="点击上传，也可以复制粘贴图片">
+                                    <input type="file" id="salesOrderRefundImage" accept="image/*">
+                                    <img id="salesOrderRefundImageThumb" hidden alt="返款图片">
+                                    <span class="order-upload-plus">＋</span>
+                                    <input type="hidden" id="salesOrderRefundImageUrl">
+                                </span></label>
+                                <label class="inquiry-field order-refund-image-text"><span class="inquiry-field-label">返款图片</span><input type="text" id="salesOrderQrcode" class="is-readonly" value="未上传" readonly></label>
+                            </div>
+                        </div>
+
+                        <div class="order-section">
+                            <div class="order-section-title">其他信息</div>
+                            <div class="order-grid">
+                                <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>下单厂家</span><span class="order-select-slot" id="salesOrderFactorySlot"></span></label>
+                                <label class="inquiry-field span-2"><span class="inquiry-field-label">办公地址</span><input type="text" id="salesOrderOfficeAddress" placeholder="请输入办公地址"></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label">引用订单</span><input type="text" id="salesOrderOldOrderSn" placeholder="请输入订单编号"></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label">新老客户</span><span class="inquiry-radios"><label class="inquiry-radio"><input type="radio" name="orderNewClient" value="新">新</label><label class="inquiry-radio"><input type="radio" name="orderNewClient" value="老">老</label></span></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label">假日订单</span><span class="inquiry-radios"><label class="inquiry-radio"><input type="radio" name="orderHoliday" value="0" checked>否</label><label class="inquiry-radio"><input type="radio" name="orderHoliday" value="1">是</label></span></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label">创建人</span><input type="text" id="salesOrderCreator" class="is-readonly" readonly></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>下单日期</span><input type="date" id="salesOrderDate"></label>
+                                <label class="inquiry-field"><span class="inquiry-field-label">订单状态</span><input type="text" id="salesOrderOrderState" class="is-readonly" value="询价中" readonly></label>
+                                <label class="inquiry-field span-3 is-top"><span class="inquiry-field-label">订单备注</span><textarea id="salesOrderRemark" rows="2" placeholder="请输入订单备注"></textarea></label>
+                                <label class="inquiry-field span-3 is-top"><span class="inquiry-field-label">下单沟通内容</span><textarea id="salesOrderContent" rows="2" maxlength="500"></textarea></label>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="order-col-goods">
+                        <div class="order-address-bar">
+                            <span class="order-address-label">同步收货地址：</span>
+                            <input type="text" id="salesOrderAddress" placeholder="请输入客户收货地址">
+                            <button type="button" id="salesOrderAddressPick">历史地址</button>
+                            <button type="button" id="salesOrderAddressFill" class="primary">一键填写</button>
+                        </div>
+                        <div class="order-section order-goods-section">
+                            <div class="order-section-title">下单商品：<span id="salesOrderGoodsCount">1</span>条<span class="order-goods-title-arrow">▾</span></div>
+                            <div class="inquiry-goods-card">
+                                <div class="order-goods-media">
+                                    <span class="order-goods-media-label">商品图片：</span>
+                                    <div class="order-goods-images" id="salesOrderGoodsImages"><label class="inquiry-upload-plus" data-order-upload="goods" title="点击上传，也可以复制粘贴图片"><span>＋</span><input type="file" id="salesOrderGoodsImageInput" accept="image/*" multiple hidden></label></div>
+                                    <strong id="salesOrderGoodsTitle" hidden>当前商品</strong>
+                                    <span class="order-goods-more">更多操作</span>
+                                </div>
+                                <div class="order-goods-grid">
+                                    <label class="inquiry-field span-2"><span class="inquiry-field-label"><i>*</i>商品名称</span><input type="text" id="salesOrderGoodsName"></label>
+                                    <span class="order-goods-meta">询价任务：无</span>
+                                    <label class="inquiry-field span-2"><span class="inquiry-field-label"><i>*</i>规格型号</span><input type="text" id="salesOrderGoodsSpec"></label>
+                                    <span class="order-goods-meta is-orange">运费任务：无</span>
+                                    <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>售价</span><input type="text" id="salesOrderGoodsPrice" placeholder="不含税单价"></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">商品税率</span><span class="order-suffix"><input type="text" id="salesOrderGoodsTaxRate" placeholder="0"><i>%</i></span></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">商品税费</span><input type="text" class="is-readonly" id="salesOrderGoodsTaxFee" readonly></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>含税售价</span><input type="text" id="salesOrderGoodsPriceTax" placeholder="含税单价"></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>数量</span><input type="number" id="salesOrderGoodsNum" min="0.01" step="0.01" value="1"></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">单位</span><input type="text" id="salesOrderGoodsUnit" placeholder="请输入单位"></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">运费</span><input type="text" id="salesOrderGoodsPostFee" placeholder="请输入运费"></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">运费税率</span><span class="order-suffix"><input type="text" id="salesOrderGoodsPostFeeTaxRate" placeholder="0"><i>%</i></span></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">运费税费</span><input type="text" class="is-readonly" id="salesOrderGoodsPostFeeTaxFee" readonly></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">含税运费</span><input type="text" id="salesOrderGoodsPostFeeHasTax" placeholder="请输入含税运费"></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>商品类型</span><select id="salesOrderGoodsType"><option value="1">全品</option><option value="2">爆品</option><option value="3">改造</option></select></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>报价来源</span><span class="order-select-slot" id="salesOrderGoodsSourceSlot"></span></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">商品品牌</span><span class="order-select-slot" id="salesOrderGoodsFactorySlot"></span></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">应收总额</span><input type="text" class="is-readonly" id="salesOrderGoodsTotalAmount" readonly></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">差额退还</span><input type="text" id="salesOrderGoodsBalanceRefund" placeholder="0.00"></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">差额税费</span><input type="text" id="salesOrderGoodsDifferenceTax" placeholder="0.00"></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>记录业绩</span><input type="text" id="salesOrderGoodsTotalAmountSign" placeholder="请输入记录业绩"></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">销售额</span><input type="text" class="is-readonly" id="salesOrderGoodsSalesRevenue" readonly></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">销售提点</span><span class="order-suffix"><input type="text" id="salesOrderGoodsReminder" placeholder="0"><i>%</i></span></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">销售提成</span><input type="text" class="is-readonly" id="salesOrderGoodsCommission" readonly></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">发票类型</span><select id="salesOrderGoodsInvoice"><option value="0">普票</option><option value="1">专票</option><option value="2">不要票</option></select></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">开票单位</span><select id="salesOrderGoodsInvoiceCompany">
+                                        <option value="">请选择</option><option value="1">昭道</option><option value="2">吾爱</option><option value="3">丰泰</option>
+                                        <option value="4">沧州梯润</option><option value="5">溧阳个体户</option><option value="6">易梯供应链</option><option value="7">圆保</option><option value="8">佑梯</option>
+                                    </select></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>询价日期</span><input type="date" id="salesOrderGoodsQuoteTime"></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">明目</span><span class="order-select-slot" id="salesOrderGoodsNamesSlot"></span></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">电梯品牌</span><span class="order-select-slot" id="salesOrderGoodsEleBrandSlot"></span></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">电梯场景</span><select id="salesOrderGoodsEleScene">
+                                        <option value="">请选择</option><option value="新梯验收">新梯验收</option><option value="新梯加装">新梯加装</option>
+                                        <option value="旧梯更换 - 无线换无线">旧梯更换 - 无线换无线</option><option value="旧梯更换 - 有线换无线">旧梯更换 - 有线换无线</option>
+                                    </select></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">是否赠送</span><select id="salesOrderGoodsIsFree"><option value="0">非赠送</option><option value="1">赠送</option></select></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">是否包邮</span><select id="salesOrderGoodsIsGoodsPriceFee"><option value="0">不包邮</option><option value="1">包邮</option></select></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">重量(kg)</span><span class="order-suffix"><input type="text" id="salesOrderGoodsWeight" placeholder="请输入重量"><i>kg</i></span></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">重量合计</span><span class="order-suffix"><input type="text" id="salesOrderGoodsWeightTotal" placeholder="请输入重量合计"><i>kg</i></span></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">发货仓库</span><input type="text" id="salesOrderGoodsWarehouse" placeholder="请输入发货仓库"></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">质保月数</span><input type="text" id="salesOrderGoodsWarrantyMonth" placeholder="请输入质保月数"></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">质保到期</span><input type="text" id="salesOrderGoodsWarrantyDate" class="is-readonly order-boxed-readonly" readonly></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">合格证</span><input type="text" id="salesOrderGoodsCertificate" placeholder="请输入合格证"></label>
+                                    <label class="inquiry-field span-3"><span class="inquiry-field-label">实收备注</span><input type="text" id="salesOrderGoodsTotalAmountSignRemark" placeholder="请输入实收备注"></label>
+                                    <label class="inquiry-field is-top span-3"><span class="inquiry-field-label">商品备注</span><textarea id="salesOrderGoodsPostFeeDescribe" rows="2" placeholder="快递公司、邮寄方式等"></textarea></label>
+                                    <label class="inquiry-field is-top span-3"><span class="inquiry-field-label">询价描述</span><textarea id="salesOrderGoodsDescribe" rows="2" placeholder="请输入询价描述"></textarea></label>
+                                    <label class="inquiry-field is-top span-3"><span class="inquiry-field-label">询运费 <i class="inquiry-field-tip" title="填写询运费描述将发起询运费任务">?</i></span><textarea id="salesOrderGoodsAddress" rows="2" placeholder="填写询运费描述将发起询运费任务"></textarea></label>
+                                </div>
+                                <div class="order-delivery-section">
+                                    <div class="order-delivery-table-wrap">
+                                        <table class="order-delivery-table">
+                                            <thead><tr>
+                                                <th class="is-required">客户收货地址</th><th class="is-required">发货数量</th><th>采购状态</th>
+                                                <th>发货单号</th><th>发货单图片</th><th>创建时间</th><th>发货批次</th>
+                                                <th class="order-delivery-op"><button type="button" id="salesOrderBatchAdd" title="新增发货批次">＋</button></th>
+                                            </tr></thead>
+                                            <tbody id="salesOrderBatchBody"></tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="order-summary-bar">
+                            <span class="order-summary-selected">已选：<b>1/1</b></span>
+                            <span class="order-summary-item">应收总额：<b class="is-blue" id="salesOrderSummaryTotal">—</b></span>
+                            <span class="order-summary-item">记录业绩额度：<b class="is-orange" id="salesOrderSummaryPerformance">—</b></span>
+                        </div>
+                    </section>
+                </div>
+            </div>
+            <footer class="sales-inquiry-footer order-footer">
+                <span class="inquiry-error" id="salesOrderError"></span>
+                <div>
+                    <button type="button" class="inquiry-cancel" id="salesOrderCloseFooter">关闭</button>
+                    <button type="button" class="inquiry-cancel" id="salesOrderCancel">取消订单</button>
+                    <button type="button" class="inquiry-submit" id="salesOrderSubmit"><span>创建订单</span></button>
+                </div>
+            </footer>
+        </section>
+    </div>
     {% endif %}
 
     <div class="sales-toast" id="salesToast"></div>
@@ -495,9 +734,10 @@
     {% endif %}
 
     <script>window.__OA_TEST_TOKEN__ = "{{ oa_test_token }}";</script>
-    <script src="/static/js/sales.js?v=20261216-16"></script>
+    <script src="/static/js/sales.js?v=20261221-1"></script>
     {% if view_mode|default('internal') == 'internal' %}
-    <script src="/static/js/sales-inquiry.js?v=20261221-2"></script>
+    <script src="/static/js/sales-inquiry.js?v=20261222-1"></script>
+    <script src="/static/js/sales-order.js?v=20261222-1"></script>
     {% else %}
     <script src="/static/js/portal-contact.js?v=20261130-1"></script>
     {% endif %}

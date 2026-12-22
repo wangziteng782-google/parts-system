@@ -22,7 +22,7 @@ const INVOICE_COMPANIES = [
     {value: 5, label: '溧阳个体户'}, {value: 6, label: '易梯供应链'}, {value: 7, label: '圆保'}, {value: 8, label: '佑梯'},
 ];
 const ELE_SCENES = ['新梯验收', '新梯加装', '旧梯更换 - 无线换无线', '旧梯更换 - 有线换无线'];
-const GOODS_SOURCES = ['采购', '销售', '工具箱'];
+const GOODS_SOURCES = ['采购', '商品库', '产品库'];
 const CHAT_TYPES = ['主', '电', '改'];
 const CLIENT_CATEGORIES = ['A类', 'B类', 'C类', 'D类'];
 
@@ -32,7 +32,7 @@ const inquiryState = {
     sourceItem: null,
     // 缺规格时选中的规格组合，当型号传给询价单
     specText: '',
-    // 缺规格走采购，普通配件询价走工具箱
+    // 缺规格走采购，普通配件询价走产品库
     goodsSource: '',
     missSpec: false,
     // 详情页点选的价格档位与金额，没点选就两个价格字段都不带
@@ -471,9 +471,9 @@ async function selectClient(client) {
     }
 }
 
-// 详情页一键询价默认走工具箱；缺规格、搜索无结果走采购
+// 详情页一键询价默认走产品库；缺规格、搜索无结果走采购
 function currentGoodsSource() {
-    return inquiryState.goodsSource || (inquiryState.sourceItem ? '工具箱' : '采购');
+    return inquiryState.goodsSource || (inquiryState.sourceItem ? '产品库' : '采购');
 }
 
 // 报价里有值才算有这种票；0 / 空 / 非数字都当作没有
@@ -545,8 +545,8 @@ function goodsPrefill(item) {
     const groupId = typeof activeSalesVariantGroupId === 'string'
         ? activeSalesVariantGroupId.trim() : '';
     if (groupId) prefill.variantGroupId = groupId;
-    // 工具箱来源的报价不需要配件库图片，只带型号和价格
-    if (currentGoodsSource() !== '工具箱') {
+    // 产品库来源的报价不需要配件库图片，只带型号和价格
+    if (currentGoodsSource() !== '产品库') {
         const images = Array.isArray(item.images) && item.images.length
             ? item.images.filter(Boolean)
             : (detailValue(item.image) ? [item.image] : []);
@@ -570,7 +570,7 @@ function addGoodsRow(prefill = {}) {
         ele_type: '',
         goods_spec: prefill.goods_spec || '',
         goods_type: 1,
-        // 报价来源：缺规格走采购，配件库详情发起走工具箱，搜索无结果发起的也走采购
+        // 报价来源：缺规格走采购，产品库详情发起走产品库，搜索无结果发起的也走采购
         source: currentGoodsSource(),
         inquiry_time: today(),
         factory: prefill.factory || '',
@@ -651,6 +651,9 @@ function radioGroup(field, items, value, groupName) {
         </label>`).join('')}</span>`;
 }
 
+// OA el-select 选中后输入框右侧带清空按钮
+const ICON_SELECT_CLEAR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>';
+
 // OA 表单里这些字段都是 el-select，统一做成可输入筛选的下拉
 function optionSelect(field, items, value, placeholder = '请选择', allowCreate = false, inputId = '') {
     const list = items.map(item => ({value: String(item.value), label: String(item.label)}));
@@ -659,6 +662,7 @@ function optionSelect(field, items, value, placeholder = '请选择', allowCreat
     const options = list.map(item => `<li data-value="${escapeSalesHtml(item.value)}">${escapeSalesHtml(item.label)}</li>`).join('');
     return `<span class="inquiry-select" data-select${allowCreate ? ' data-create' : ''}>
         <input type="text" class="inquiry-select-input" value="${escapeSalesHtml(label)}" data-label="${escapeSalesHtml(label)}" placeholder="${placeholder}" autocomplete="off">
+        <button type="button" class="inquiry-select-clear" data-select-clear aria-label="清空"${label ? '' : ' hidden'}>${ICON_SELECT_CLEAR}</button>
         <input type="hidden"${inputId ? ` id="${escapeSalesHtml(inputId)}"` : ''} data-field="${field}" value="${selected ? escapeSalesHtml(selected.value) : ''}">
         <ul class="inquiry-select-options" hidden>${options}</ul>
     </span>`;
@@ -1564,6 +1568,15 @@ function closeSelect(box) {
     input.classList.remove('is-hint');
     box.classList.remove('is-open');
     box.querySelector('.inquiry-select-options').hidden = true;
+    syncSelectClear(box);
+}
+
+function syncSelectClear(box) {
+    const clear = box?.querySelector('[data-select-clear]');
+    if (!clear) return;
+    const input = box.querySelector('.inquiry-select-input');
+    const hidden = box.querySelector('[data-field]');
+    clear.hidden = !((input?.value || '').trim() || (hidden?.value || '').trim());
 }
 
 // 输入框内容被删空时把已选项一并清掉，避免失焦或重渲染又恢复成原值
@@ -1581,6 +1594,7 @@ function clearSelect(box) {
         hidden.value = '';
         hidden.dispatchEvent(new Event('change', {bubbles: true}));
     }
+    syncSelectClear(box);
 }
 
 function ensureSelectItem(panel, className, defaultText = '') {
@@ -1638,6 +1652,7 @@ function openSelect(box) {
     input.dataset.hint = label ? '1' : '0';
     input.classList.toggle('is-hint', Boolean(label));
     filterSelect(box, '');
+    syncSelectClear(box);
     input.setSelectionRange(input.value.length, input.value.length);
 }
 
@@ -1653,6 +1668,7 @@ function pickSelect(item) {
     hidden.value = item.dataset.value || text;
     box.classList.remove('is-open');
     box.querySelector('.inquiry-select-options').hidden = true;
+    syncSelectClear(box);
     hidden.dispatchEvent(new Event('change', {bubbles: true}));
 }
 
@@ -1678,10 +1694,16 @@ function bindSearchableSelects(root) {
         box.querySelector('.inquiry-select-options').hidden = false;
         // 内容删空就清掉已选项，失焦或重渲染时不会又恢复成原来的品牌
         if (!input.value.trim()) clearSelect(box);
+        syncSelectClear(box);
         filterSelect(box, input.value);
     });
 
     root.addEventListener('mousedown', event => {
+        // 点清空按钮时别让输入框先失焦，否则面板会在点击前就被关掉
+        if (event.target.closest('[data-select-clear]')) {
+            event.preventDefault();
+            return;
+        }
         // 点面板时别让输入框失焦，否则面板会先被关掉
         if (event.target.closest('.inquiry-select-options')) event.preventDefault();
     });
@@ -1692,6 +1714,15 @@ function bindSearchableSelects(root) {
     });
 
     root.addEventListener('click', event => {
+        const clear = event.target.closest('[data-select-clear]');
+        if (clear) {
+            event.preventDefault();
+            event.stopPropagation();
+            const box = clear.closest('[data-select]');
+            clearSelect(box);
+            closeSelect(box);
+            return;
+        }
         // 下拉在 <label> 里：不 preventDefault 的话，点选项会被 label 转发成对输入框的点击，
         // 面板刚关掉又被 openSelect 打开，看起来就是“选完列表不消失”
         const panel = event.target.closest('.inquiry-select-options');
@@ -1706,6 +1737,7 @@ function bindSearchableSelects(root) {
     });
 
     root.addEventListener('keydown', event => {
+        if (event.target.closest?.('[data-select-clear]')) return;
         const box = event.target.closest?.('[data-select]');
         if (!box) return;
         const items = Array.from(box.querySelectorAll('.inquiry-select-options li'))

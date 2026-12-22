@@ -77,6 +77,17 @@ button { cursor: pointer; }
 }
 .sales-search button:hover { background: var(--sales-blue-dark); }
 .sales-search svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.sales-search-wrap { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; }
+.sales-bulk-button {
+    display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center;
+    height: 44px; padding: 0 22px; color: var(--sales-blue);
+    border: 2px solid var(--sales-blue); border-radius: 9px; background: #fff;
+    font-size: 14px; font-weight: 700; letter-spacing: .4px;
+    white-space: nowrap; text-decoration: none;
+    transition: background .18s, color .18s, border-color .18s, box-shadow .18s;
+}
+.sales-bulk-button:hover { color: #fff; background: var(--sales-blue); box-shadow: 0 6px 14px rgba(57,120,246,.22); }
+.sales-bulk-button:active { border-color: var(--sales-blue-dark); background: var(--sales-blue-dark); }
 .head-feature { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; padding: 9px 14px; border: 1px solid var(--sales-border); border-radius: 10px; background: #fff; }
 .head-feature img { width: 31px; height: 31px; border-radius: 8px; }
 .head-feature div { display: flex; flex-direction: column; gap: 2px; }
@@ -294,13 +305,17 @@ body.sales-list-view .goods-list-wrap { display: block; }
 .sales-feedback-entry .sales-feedback-open { min-width: 132px; height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: #fff; border: 0; border-radius: 9px; background: linear-gradient(135deg, #2878f0, #4d96ff); box-shadow: 0 7px 18px rgba(40,120,240,.25); font-size: 15px; font-weight: 700; transition: .18s ease; }
 .sales-feedback-entry .sales-feedback-open svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .sales-feedback-entry .sales-feedback-open:hover { color: #fff; border: 0; background: linear-gradient(135deg, #1768dc, #3788fa); box-shadow: 0 9px 22px rgba(40,120,240,.32); transform: translateY(-1px); }
-/* 详情页脚的按钮组：一键询价 + 我要反馈并排 */
+/* 详情页脚的按钮组：一键下单 + 一键询价 + 我要反馈并排 */
 .sales-feedback-entry .sales-detail-actions { flex-direction: row; align-items: center; gap: 10px; }
+.sales-detail-actions .sales-detail-order,
 .sales-detail-actions .sales-detail-inquiry { min-width: 122px; height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: #2878f0; border: 1px solid #a9caf8; border-radius: 9px; background: #f2f7ff; font-size: 15px; font-weight: 700; transition: .18s ease; }
 .sales-detail-actions .sales-detail-inquiry span { font-size: inherit; }
+.sales-detail-actions .sales-detail-order svg,
 .sales-detail-actions .sales-detail-inquiry svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sales-detail-actions .sales-detail-order:hover:not(:disabled),
 .sales-detail-actions .sales-detail-inquiry:hover:not(:disabled) { color: #fff; border-color: #2878f0; background: linear-gradient(135deg, #2878f0, #4d96ff); }
 .sales-detail-actions .sales-detail-inquiry[hidden] { display: none; }
+.sales-detail-actions .sales-detail-order:disabled,
 .sales-detail-actions .sales-detail-inquiry:disabled { color: #b6c0cd; border-color: #e3e9f1; background: #f5f7fa; cursor: not-allowed; }
 
 .sales-feedback-overlay { position: fixed; inset: 0; z-index: 6500; display: none; align-items: center; justify-content: center; padding: 24px; background: rgba(17,28,45,.58); backdrop-filter: blur(4px); }
@@ -449,6 +464,10 @@ body.sales-list-view .goods-list-wrap { display: block; }
 .inquiry-select-options li:hover, .inquiry-select-options li.is-active, .inquiry-select-options li.is-selected { color: var(--sales-blue); background: #f5f7fa; }
 .inquiry-select-options li.is-empty { color: #a8abb2; cursor: default; }
 .inquiry-select-options li.is-create { color: var(--sales-blue); }
+.inquiry-select .inquiry-select-input { padding-right: 26px; }
+.inquiry-select-clear { position: absolute; z-index: 2; top: 50%; right: 8px; width: 16px; height: 16px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #a8abb2; border: 0; border-radius: 50%; background: transparent; transform: translateY(-50%); cursor: pointer; }
+.inquiry-select-clear[hidden] { display: none; }
+.inquiry-select-clear:hover { color: #606266; }
 .inquiry-field-label i[hidden] { display: none; }
 .inquiry-field-images { align-items: flex-start; }
 .inquiry-field-images .inquiry-field-label { padding-top: 25px; }
@@ -836,3 +855,125 @@ body:not([data-view-mode="portal"]) .sales-detail-price-extra > span:hover { bac
 .iq-chat .iq-content { color: #34435a; line-height: 1.65; white-space: pre-wrap; word-break: break-word; max-height: 96px; overflow: hidden; position: relative; }
 .iq-chat .iq-content::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 22px; background: linear-gradient(transparent, #fff); pointer-events: none; }
 .iq-none, .iq-empty { padding: 24px; text-align: center; color: var(--sales-muted); font-size: 13px; background: var(--sales-panel); }
+
+/* 销售详情「一键下单」：按 OA 订单详情弹窗样式，左右两栏各自滚动 */
+.sales-order-modal { width: min(1520px, 97vw); max-height: 94vh; border: 1px solid #d7dde6; border-radius: 3px; box-shadow: 0 14px 44px rgba(0,0,0,.26); }
+.sales-order-modal .sales-inquiry-header { align-items: center; padding: 10px 16px; border-bottom: 1px solid #e4e9f0; background: #fff; }
+.sales-order-modal .sales-inquiry-header h2 { color: #1d6fe0; font-size: 16px; font-weight: 700; line-height: 24px; }
+.sales-order-modal .sales-inquiry-close { color: #606266; border-radius: 2px; font-size: 21px; }
+.sales-order-modal .sales-inquiry-body { display: flex; flex-direction: column; padding: 12px 14px 8px; overflow: hidden; background: #fff; }
+.sales-order-modal .inquiry-client-selected { flex: 0 0 auto; margin-bottom: 9px; }
+.order-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr); gap: 12px; align-items: stretch; }
+.order-col-form, .order-col-goods { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-right: 4px; scrollbar-width: thin; scrollbar-color: #c7ced8 transparent; }
+.order-col-form::-webkit-scrollbar, .order-col-goods::-webkit-scrollbar { width: 8px; height: 8px; }
+.order-col-form::-webkit-scrollbar-thumb, .order-col-goods::-webkit-scrollbar-thumb { border-radius: 4px; background: #c7ced8; }
+.order-section { margin-bottom: 10px; }
+.order-section-title { padding: 5px 10px; border-top: 2px solid #2e87f6; border-bottom: 1px solid #e3edfb; background: #f0f7ff; color: #303133; font-size: 13px; font-weight: 700; line-height: 21px; }
+.order-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 9px; padding: 9px 7px 5px; }
+.sales-order-modal .inquiry-field { align-items: center; gap: 5px; }
+.sales-order-modal .order-select-slot { display: flex; flex: 1; min-width: 0; }
+.sales-order-modal .inquiry-field.span-2 { grid-column: span 2; }
+.sales-order-modal .inquiry-field.span-3 { grid-column: 1 / -1; }
+.sales-order-modal .inquiry-field.is-top { align-items: flex-start; }
+.sales-order-modal .inquiry-field.is-top > .inquiry-field-label { padding-top: 6px; }
+.sales-order-modal .inquiry-field-label { flex: 0 0 84px; min-width: 0; color: #606266; font-size: 12px; text-align: right; line-height: 1.35; white-space: nowrap; }
+.sales-order-modal .inquiry-field-label::after { content: '：'; }
+.sales-order-modal .inquiry-field-label i { color: #f56c6c; font-style: normal; }
+.sales-order-modal .inquiry-field input,
+.sales-order-modal .inquiry-field select,
+.sales-order-modal .inquiry-field textarea { height: 29px; padding: 0 7px; color: #303133; border: 1px solid #dcdfe6; border-radius: 2px; background: #fff; font-size: 12px; line-height: 27px; }
+.sales-order-modal .inquiry-field select { padding: 0 5px; }
+.sales-order-modal .inquiry-field textarea { height: auto; min-height: 50px; padding: 5px 7px; line-height: 1.5; resize: vertical; }
+.sales-order-modal .inquiry-field input.is-readonly { color: #8a9099; border-color: #e4e7ed; background: #f2f4f7; cursor: not-allowed; }
+.sales-order-modal .inquiry-field input:focus,
+.sales-order-modal .inquiry-field select:focus,
+.sales-order-modal .inquiry-field textarea:focus { border-color: #2e87f6; box-shadow: 0 0 0 2px rgba(46,135,246,.12); }
+.sales-order-modal .inquiry-radios { flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.sales-order-modal .inquiry-radio { color: #606266; font-size: 12px; }
+.sales-order-modal .order-upload-field { min-height: 48px; }
+.sales-order-modal .order-upload { position: relative; display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; min-height: 44px; }
+.sales-order-modal .order-upload input[type="file"] { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.sales-order-modal .order-upload img { width: 44px; height: 44px; object-fit: cover; border: 1px solid #dcdfe6; border-radius: 2px; }
+.sales-order-modal .order-upload img[hidden] { display: none; }
+.sales-order-modal .order-upload img:not([hidden]) + .order-upload-plus { display: none; }
+.sales-order-modal .order-upload-plus { flex: 0 0 auto; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #909399; border: 1px dashed #cdd0d6; border-radius: 2px; background: #fff; font-size: 21px; line-height: 1; }
+.sales-order-modal .order-upload:hover .order-upload-plus { color: #2e87f6; border-color: #2e87f6; }
+.sales-order-modal .order-suffix { display: inline-flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.sales-order-modal .order-suffix input { flex: 1; min-width: 0; }
+.sales-order-modal .order-suffix i { color: #909399; font-style: normal; font-size: 12px; }
+.sales-order-modal .order-address-bar { display: flex; align-items: center; gap: 7px; margin-bottom: 9px; padding: 7px; border: 1px solid #e4e9f0; border-radius: 2px; background: #fff; }
+.sales-order-modal .order-address-label { flex: 0 0 auto; color: #606266; font-size: 12px; white-space: nowrap; }
+.sales-order-modal .order-address-bar input { flex: 1; min-width: 0; height: 29px; padding: 0 8px; color: #303133; border: 1px solid #dcdfe6; border-radius: 2px; outline: none; font: inherit; font-size: 12px; }
+.sales-order-modal .order-address-bar input:focus { border-color: #2e87f6; }
+.sales-order-modal .order-address-bar button { height: 29px; padding: 0 11px; color: #606266; border: 1px solid #dcdfe6; border-radius: 2px; background: #f5f7fa; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.sales-order-modal .order-address-bar button:hover { color: #2e87f6; border-color: #2e87f6; background: #fff; }
+.sales-order-modal .order-address-bar button.primary { color: #fff; border-color: #2e87f6; background: #2e87f6; }
+.sales-order-modal .order-address-bar button.primary:hover { color: #fff; border-color: #1d6fe0; background: #1d6fe0; }
+.sales-order-modal .order-goods-section .order-section-title { border-bottom: 0; }
+.sales-order-modal .order-goods-title-arrow { float: right; padding-right: 4px; color: #909399; font-size: 12px; }
+.sales-order-modal .inquiry-goods-card { border: 1px solid #e4e9f0; border-radius: 2px; background: #fff; }
+.sales-order-modal .order-goods-media { position: relative; display: flex; align-items: flex-start; gap: 7px; padding: 11px 11px 3px; }
+.sales-order-modal .order-goods-more { position: absolute; top: 14px; right: 12px; color: #2e87f6; font-size: 12px; }
+.sales-order-modal .order-goods-media-label { padding-top: 6px; color: #606266; font-size: 12px; white-space: nowrap; }
+.sales-order-modal .order-goods-images { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.sales-order-modal .order-goods-images .inquiry-upload-plus { width: 62px; height: 62px; border-radius: 2px; font-size: 26px; }
+.sales-order-modal .order-goods-images img { width: 62px; height: 62px; object-fit: cover; border: 1px solid #dcdfe6; border-radius: 2px; }
+.sales-order-modal .order-goods-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 9px; padding: 7px 11px 12px; }
+.sales-order-modal .order-goods-grid .inquiry-field-label { flex: 0 0 72px; font-size: 12px; }
+.sales-order-modal .order-goods-meta { display: flex; align-items: center; min-height: 29px; color: #606266; font-size: 12px; white-space: nowrap; }
+.sales-order-modal .order-goods-meta.is-orange { color: #e6a23c; }
+/* 客户收货地址（发货批次）表格：按 OA 截图复刻 */
+.sales-order-modal .order-delivery-section { margin: 0 10px 12px; }
+.sales-order-modal .order-delivery-table-wrap { overflow-x: auto; border: 1px solid #e4e9f0; border-radius: 2px; background: #fff; }
+.sales-order-modal .order-delivery-table { width: 100%; min-width: 840px; border-collapse: collapse; font-size: 12px; white-space: nowrap; table-layout: fixed; }
+.sales-order-modal .order-delivery-table th,
+.sales-order-modal .order-delivery-table td { height: 34px; padding: 4px 8px; border-bottom: 1px solid #ebeef5; border-right: 1px solid #ebeef5; color: #606266; text-align: left; vertical-align: middle; }
+.sales-order-modal .order-delivery-table th { background: #f5f7fa; font-weight: 500; }
+.sales-order-modal .order-delivery-table th.is-required::before { content: '*'; margin-right: 2px; color: #f56c6c; }
+.sales-order-modal .order-delivery-table th:nth-child(1) { width: 150px; }
+.sales-order-modal .order-delivery-table th:nth-child(2) { width: 90px; }
+.sales-order-modal .order-delivery-table th:nth-child(3) { width: 80px; }
+.sales-order-modal .order-delivery-table th:nth-child(4) { width: 110px; }
+.sales-order-modal .order-delivery-table th:nth-child(5) { width: 100px; }
+.sales-order-modal .order-delivery-table th:nth-child(6) { width: 130px; }
+.sales-order-modal .order-delivery-table th:nth-child(7) { width: 100px; }
+.sales-order-modal .order-delivery-table th:last-child { border-right: 0; }
+.sales-order-modal .order-delivery-table td:last-child { border-right: 0; }
+.sales-order-modal .order-delivery-table td.order-delivery-address { padding: 2px 4px; }
+.sales-order-modal .order-delivery-table td.order-delivery-address input,
+.sales-order-modal .order-delivery-table td input[data-order-batch-field="send_goods_num"] { width: 100%; height: 100%; padding: 0 6px; color: #303133; border: 0; border-radius: 2px; background: transparent; font: inherit; font-size: 12px; outline: none; }
+.sales-order-modal .order-delivery-table td.order-delivery-address input:focus,
+.sales-order-modal .order-delivery-table td input[data-order-batch-field="send_goods_num"]:focus { border: 1px solid #2e87f6; box-shadow: 0 0 0 2px rgba(46,135,246,.12); }
+.sales-order-modal .order-delivery-table td.order-delivery-address input { border: 1px solid #dcdfe6; }
+.sales-order-modal .order-delivery-table td.order-delivery-status { color: #e6a23c; }
+.sales-order-modal .order-delivery-table .order-delivery-op { width: 40px; padding: 0; text-align: center; }
+.sales-order-modal .order-delivery-table .order-delivery-op button { width: 18px; height: 18px; padding: 0; color: #fff; border: 0; border-radius: 50%; background: #2e87f6; font-size: 14px; line-height: 18px; cursor: pointer; }
+.sales-order-modal .order-delivery-table .order-delivery-op button:hover { background: #1d6fe0; }
+.sales-order-modal .order-summary-bar { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 24px; margin-top: 7px; padding: 9px 13px; border: 1px solid #e4e9f0; border-radius: 4px; background: #fff; color: #606266; font-size: 12px; }
+.sales-order-modal .order-summary-selected b { color: #303133; font-weight: 600; }
+.sales-order-modal .order-summary-item b { font-weight: 600; }
+.sales-order-modal .order-summary-item .is-blue { color: #2e87f6; }
+.sales-order-modal .order-summary-item .is-orange { color: #e68a00; }
+.sales-order-modal .order-footer { padding: 10px 16px; border-top: 1px solid #e4e9f0; background: #fff; }
+.sales-order-modal .inquiry-cancel,
+.sales-order-modal .inquiry-submit { min-width: 80px; height: 33px; padding: 0 14px; border-radius: 3px; font-size: 12px; font-weight: 500; }
+.sales-order-modal .inquiry-cancel { color: #606266; border: 1px solid #dcdfe6; background: #fff; }
+.sales-order-modal .inquiry-submit { color: #fff; border: 0; background: #2e87f6; box-shadow: none; }
+.sales-order-modal .inquiry-submit:hover:not(:disabled) { background: #1d6fe0; }
+.sales-order-modal .order-pay-uploads { grid-column: span 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; min-width: 0; }
+.sales-order-modal .order-pay-diffs { display: grid; gap: 8px; min-width: 0; }
+.sales-order-modal .order-refund-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 9px; padding: 11px 7px 7px; }
+.sales-order-modal .order-refund-left { display: grid; gap: 9px; min-width: 0; }
+.sales-order-modal .order-refund-left .inquiry-field-label { flex: 0 0 84px; }
+.sales-order-modal .order-refund-qrcode { align-items: center; }
+.sales-order-modal .order-refund-qrcode .inquiry-field-label { flex: 0 0 54px; }
+.sales-order-modal .order-refund-image-text { align-items: center; }
+.sales-order-modal .order-refund-image-text .inquiry-field-label { flex: 0 0 auto; }
+.sales-order-modal .order-refund-image-text input.is-readonly { flex: 0 1 auto; width: auto; min-width: 90px; padding: 0; color: #8a9099; border: 0; background: transparent; cursor: default; box-shadow: none; }
+/* 下单弹窗的下拉清空按钮：自定义下拉和原生 select 统一按 OA el-select 的 × 样式 */
+.sales-order-modal .inquiry-select .inquiry-select-input { padding-right: 24px; }
+.order-select-clearable { position: relative; display: flex; flex: 1; min-width: 0; }
+.sales-order-modal .order-select-clearable select { width: 100%; padding-right: 24px; }
+.order-select-clear { position: absolute; z-index: 2; top: 50%; right: 20px; width: 16px; height: 16px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: #a8abb2; border: 0; border-radius: 50%; background: #fff; transform: translateY(-50%); cursor: pointer; }
+.order-select-clear[hidden] { display: none; }
+.order-select-clear:hover { color: #606266; }
