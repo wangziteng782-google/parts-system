@@ -1027,6 +1027,26 @@
             '<span class="crumb">商品详情 / SKU 维护 / ' + esc(state.product.product_type || '未分类') + '</span>' +
             '</div>';
         html += '<div class="detail-scroll">';
+        // 恢复旧详情页的待改正反馈卡片：待改正模式下有待处理反馈时展示并支持标记完成/忽略
+        if (showCorrection && currentProductFeedback.length) {
+            html += '<section class="product-feedback-list">' +
+                currentProductFeedback.map(function (feedback) {
+                    var typeText = (feedback.issue_type_labels || []).map(function (label) {
+                        return '【' + escapeHtml(label) + '】';
+                    }).join('');
+                    return '<article class="product-feedback-card" data-feedback-id="' + feedback.id + '">' +
+                        '<div class="product-feedback-content">' +
+                        '<strong>' + escapeHtml(formatUpdateTime(feedback.created_at)) + ' ' + escapeHtml(feedback.feedback_user_name || '未知用户') + '：</strong>' +
+                        '<span class="product-feedback-types">' + typeText + '</span>' +
+                        '<span>' + escapeHtml(feedback.description || '') + '</span>' +
+                        '</div>' +
+                        '<div class="product-feedback-actions">' +
+                        '<button type="button" class="complete" onclick="updateProductFeedbackStatus(' + feedback.id + ', \'completed\')">标记完成</button>' +
+                        '<button type="button" class="ignore" onclick="updateProductFeedbackStatus(' + feedback.id + ', \'ignored\')">标记忽略</button>' +
+                        '</div></article>';
+                }).join('') +
+                '</section>';
+        }
         html += productCardHtml();
         html += mainPanelHtml();
         html += '</div></div>';
@@ -1178,6 +1198,7 @@
             '<div class="tab active" data-sku-tab="sku-tab-fields">产品信息</div>' +
             '<div class="tab" data-sku-tab="sku-tab-relations">关联产品</div>' +
             '<div class="tab" data-sku-tab="sku-tab-images">商品图片</div>' +
+            '<div class="tab" data-sku-tab="sku-tab-corrections">改正日志</div>' +
             '</div>' +
             '<div class="tab-content">' +
             '<div class="tab-pane active" id="sku-tab-fields">' +
@@ -1198,6 +1219,9 @@
             // 商品图片和产品信息、关联产品并列，单独一个标签页
             '<div class="tab-pane" id="sku-tab-images">' +
             '<div class="sku-image-grid" id="imageGrid"></div>' +
+            '</div>' +
+            '<div class="tab-pane" id="sku-tab-corrections">' +
+            renderProductCorrectionLogs() +
             '</div>' +
             '</div></div>';
     }
@@ -1265,16 +1289,20 @@
         const keptFilters = keepSelection ? state.specFilters : {};
         const keptGroupId = keepSelection ? state.selectedGroupId : null;
         try {
-            const [productRes, specsRes, combosRes] = await Promise.all([
+            const [productRes, specsRes, combosRes, feedbackRes, feedbackHistoryRes] = await Promise.all([
                 fetch('/api/products/' + productId),
                 fetch('/api/products/' + productId + '/variant-specs'),
                 fetch('/api/products/' + productId + '/variant-combinations'),
+                fetch('/api/products/' + productId + '/feedback?status=pending'),
+                fetch('/api/products/' + productId + '/feedback'),
             ]);
             if (!productRes.ok) throw new Error('商品信息加载失败');
             if (!combosRes.ok) throw new Error('SKU 列表加载失败');
             state.product = await productRes.json();
             state.specs = specsRes.ok ? await specsRes.json() : [];
             state.combos = normalizeCombos(await combosRes.json());
+            currentProductFeedback = feedbackRes.ok ? await feedbackRes.json() : [];
+            currentProductFeedbackHistory = feedbackHistoryRes.ok ? await feedbackHistoryRes.json() : [];
             state.originalCombos = deepCopy(state.combos);
             state.productId = Number(productId);
             state.dirty = {};
