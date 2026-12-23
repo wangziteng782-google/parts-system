@@ -39,15 +39,7 @@ function imIsSelectingText() {
 }
 
 function showToast(message, type) {
-    const el = document.getElementById('toast');
-    if (!el) return;
-    const isError = type === 'error';
-    el.textContent = message;
-    el.classList.toggle('is-error', isError);
-    el.classList.toggle('is-success', !isError);
-    el.classList.add('show');
-    clearTimeout(el._timer);
-    el._timer = setTimeout(() => el.classList.remove('show'), 2000);
+    UIToast.show(message, type || 'success');
 }
 
 function imFetch(url, options) {

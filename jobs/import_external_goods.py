@@ -276,6 +276,19 @@ def _has_tax(row) -> bool:
     return str(row.get("quotation_type", "")) == "1"
 
 
+def _freight_remark(row):
+    """OA 售价运费口径：is_goods_price_fee 1=含运，0=不含运，落库为含运费/不含运费。"""
+    fee = str(row.get("is_goods_price_fee", "")).strip()
+    if fee == "1":
+        return "含运费"
+    if fee == "0":
+        return "不含运费"
+    name = _clean(row.get("is_goods_price_fee_name"))
+    if name:
+        return "不含运费" if "不含" in name else "含运费"
+    return None
+
+
 def _newest_row(rows):
     return max(rows, key=lambda row: int(row.get("id") or 0)) if rows else None
 
@@ -531,8 +544,9 @@ def import_spu(cur, rows: list, part_id: int = None) -> str:
                 """INSERT INTO product_variant_prices
                        (part_id, variant_group_id, supplier, no_tax_price,
                         purchase_special_invoice, purchase_general_invoice,
-                        external_price_fields, is_default, warranty_time, shipping_origin)
-                   VALUES (%s,%s,%s,%s,%s,%s,NULL,1,%s,%s)""",
+                        external_price_fields, is_default, warranty_time, shipping_origin,
+                        freight_remark)
+                   VALUES (%s,%s,%s,%s,%s,%s,NULL,1,%s,%s,%s)""",
                 (
                     part_id,
                     variant_group_id,
@@ -542,6 +556,7 @@ def import_spu(cur, rows: list, part_id: int = None) -> str:
                     prices["purchase_general_invoice"],
                     _warranty_text(first.get("warranty_month")) or None,
                     _clean(newest.get("warehouse")) or None,
+                    _freight_remark(newest),
                 ),
             )
 

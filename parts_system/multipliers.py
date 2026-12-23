@@ -74,7 +74,7 @@ def _load_rules():
                 rows = cursor.fetchall()
         finally:
             conn.close()
-    except Exception as exc:  # pragma: no cover - 数据库不可用时不能拖垮销售页
+    except Exception as exc:  # pragma: no cover - 数据库不可用时不能拖垮 销售页
         logger.warning(f"[销售系数] 读取配置失败，退回默认 {FALLBACK_MULTIPLIER}：{exc}")
         return grouped
     for row in rows:

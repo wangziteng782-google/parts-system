@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>销售批量询价</title>
+<link rel="icon" href="/static/img/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/static/img/site-logo.png">
+<link rel="stylesheet" href="/static/css/bulk.css?v=20261223-2">
+<link rel="stylesheet" href="/static/css/ui-toast.css?v=20261223-1">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="site-topbar">
+    <div class="site-shell">
+      <div class="site-topbar-user"><span>你好，<strong>{{ sales_user_name }}</strong></span></div>
+      <div class="site-topbar-status"><span class="site-status-dot"></span>易梯内部产品库</div>
+    </div>
+  </div>
+  <div class="site-head">
+    <div class="site-shell">
+      <a class="site-brand" href="/sales" aria-label="返回销售查询首页">
+        <img src="/static/img/site-logo.png" alt="易梯配件库图标">
+        <div class="brand-name">易梯<span>产品库</span></div>
+      </a>
+      <div class="site-search-wrap">
+        <form class="site-search" id="siteSearchForm">
+          <input id="siteSearchInput" type="search" autocomplete="off" placeholder="产品名称、品牌或型号，空格分隔多个条件，如：高盛 10mm">
+          <button type="submit" aria-label="搜索商品">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"/></svg>
+            搜索
+          </button>
+        </form>
+        <a class="site-bulk-button is-current" href="/bulk" aria-current="page">批量搜索</a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="page">
+  <nav class="breadcrumb" aria-label="面包屑">
+    <a href="/sales">易梯配件库首页</a>
+    <span>&gt;</span>
+    <a href="javascript:void(0)" class="current" id="crumbBulk">批量询价</a>
+  </nav>
+
+  <main class="panel">
+    <ol class="steps" aria-label="查询步骤">
+      <li class="step active" data-step="1"><span class="step-no">1</span><span class="step-label">粘贴录入</span></li>
+      <li class="step-line" aria-hidden="true"></li>
+      <li class="step" data-step="2"><span class="step-no">2</span><span class="step-label">型号查询</span></li>
+      <li class="step-line" aria-hidden="true"></li>
+      <li class="step" data-step="3"><span class="step-no">3</span><span class="step-label">查询结果</span></li>
+    </ol>
+
+    <!-- 选择询价方式 -->
+    <section id="view-method">
+      <h1 class="method-title">请选择询价录入方式</h1>
+      <div class="cards">
+        <article class="card">
+          <h3>复制粘贴询价信息</h3>
+          <p>将询价复制后粘贴询价，更适合各类表格类询价单询价</p>
+          <div class="card-icon" aria-hidden="true">
+            <svg width="56" height="60" viewBox="0 0 56 60" fill="none">
+              <rect x="10" y="12" width="30" height="38" rx="2" fill="#bed3ff"/>
+              <rect x="16" y="6" width="30" height="38" rx="2" fill="#e3edff" stroke="#003399" stroke-width="1.5"/>
+              <path d="M22 17h18M22 24h18M22 31h12" stroke="#003399" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <button type="button" class="btn-yellow" data-entry="paste">去询价</button>
+        </article>
+        <article class="card">
+          <h3>上传BOM文件</h3>
+          <p>一键上传文件询价，支持表格，图片等多种BOM文件识别</p>
+          <div class="card-icon" aria-hidden="true">
+            <svg width="58" height="60" viewBox="0 0 58 60" fill="none">
+              <path d="M14 8h20l10 10v34H14z" fill="#e3edff" stroke="#003399" stroke-width="1.5" stroke-linejoin="round"/>
+              <circle cx="40" cy="42" r="11" fill="#003399"/>
+              <path d="M40 47V37M36 41l4-4 4 4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <button type="button" class="btn-yellow" data-entry="bom">去询价</button>
+        </article>
+        <article class="card">
+          <h3>手动输入询价信息</h3>
+          <p>更适合少批量的商品询价</p>
+          <div class="card-icon" aria-hidden="true">
+            <svg width="64" height="56" viewBox="0 0 64 56" fill="none">
+              <rect x="6" y="20" width="36" height="16" rx="2" fill="#bed3ff"/>
+              <path d="M12 28h10M12 32h14" stroke="#e3edff" stroke-width="2" stroke-linecap="round"/>
+              <path d="M44 12v32" stroke="#003399" stroke-width="2.4"/>
+              <path d="M39 17l5-5 5 5M39 39l5 5 5-5" stroke="#003399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <button type="button" class="btn-yellow" data-entry="manual">去询价</button>
+        </article>
+      </div>
+    </section>
+
+    <!-- 询价录入 -->
+    <section id="view-entry" hidden>
+      <div class="entry-tabs" role="tablist" aria-label="询价录入方式">
+        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="paste">复制粘贴导入</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="bom">上传BOM文件</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="manual">手动输入型号</button>
+      </div>
+
+      <div class="entry-panel">
+        <!-- 复制粘贴 -->
+        <div class="pane active" id="pane-paste" role="tabpanel">
+          <div class="paste-body">
+            <div class="gutter" id="gutter" aria-hidden="true">1</div>
+            <textarea id="pasteInput" placeholder="请输入&#10;示例：EPJ8-150，规格描述，备注&#10;支持从表格直接复制（Tab 分列），会自动识别型号所在列" spellcheck="false" aria-label="复制粘贴询价信息"></textarea>
+          </div>
+          <div class="paste-foot">
+            <span class="line-count" id="lineCount">0/250行</span>
+            <button type="button" class="btn-action" id="matchBtn" disabled>匹配商品</button>
+          </div>
+        </div>
+
+        <!-- 上传 BOM：样式已就绪，功能暂未开放 -->
+        <div class="pane" id="pane-bom" role="tabpanel">
+          <div class="bom-wrap">
+            <div class="dropzone" id="dropzone">
+              <div class="bom-icons" aria-hidden="true">
+                <svg width="118" height="84" viewBox="0 0 118 84" fill="none">
+                  <g transform="rotate(-12 26 50)">
+                    <rect x="8" y="22" width="46" height="54" rx="4" fill="#fff" stroke="#cfcfcf"/>
+                    <rect x="8" y="22" width="46" height="16" rx="4" fill="#27a35a"/>
+                    <text x="31" y="45" text-anchor="middle" font-size="11" font-weight="700" fill="#27a35a" font-family="Arial">X</text>
+                    <path d="M18 54h26M18 63h26M18 71h16" stroke="#c7e8d3" stroke-width="2" stroke-linecap="round"/>
+                  </g>
+                  <g transform="rotate(9 92 50)">
+                    <rect x="62" y="22" width="46" height="54" rx="4" fill="#fff" stroke="#cfcfcf"/>
+                    <rect x="62" y="22" width="46" height="16" rx="4" fill="#2f6bff"/>
+                    <rect x="76" y="43" width="18" height="15" rx="2" fill="#fff" stroke="#2f6bff"/>
+                    <circle cx="81" cy="47" r="1.5" fill="#2f6bff"/>
+                    <path d="M78 54l4-5 3 3 2-2 4 4" stroke="#2f6bff" stroke-width="1.5" stroke-dasharray="2 2"/>
+                    <path d="M71 64h28M71 71h18" stroke="#dbe5ff" stroke-width="2" stroke-linecap="round"/>
+                  </g>
+                  <g>
+                    <rect x="35" y="12" width="46" height="56" rx="4" fill="#fff" stroke="#cfcfcf"/>
+                    <rect x="35" y="12" width="46" height="16" rx="4" fill="#e5484d"/>
+                    <text x="58" y="25" text-anchor="middle" font-size="11" font-weight="700" fill="#fff" font-family="Arial">PDF</text>
+                    <path d="M45 40h26M45 49h26M45 58h16" stroke="#f4c7c9" stroke-width="2" stroke-linecap="round"/>
+                  </g>
+                </svg>
+              </div>
+              <button type="button" class="upload-btn" id="uploadBtn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 16V4M7 9l5-5 5 5M4 20h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                点击上传
+              </button>
+              <div class="drop-title">或拖拽文件到此处</div>
+              <div class="drop-meta">
+                支持 xlsx / xls / csv / pdf / jpg / png 等多种格式文件<br>
+                单个文件最多支持 250 行且不超过 5MB<br>
+                根据模板格式导入，识别率更高 ·
+                <a href="javascript:void(0)" class="tpl-link" id="tplLink">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M12 4v11M8 11l4 4 4-4M5 20h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                  下载模板
+                </a>
+              </div>
+              <div class="uploaded-file" id="uploadedFile" hidden>
+                <span id="uploadedName"></span>
+                <button type="button" id="clearFileBtn" title="移除文件" aria-label="移除文件">×</button>
+              </div>
+              <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png" hidden>
+            </div>
+          </div>
+        </div>
+
+        <!-- 手动输入：样式已就绪，功能暂未开放 -->
+        <div class="pane" id="pane-manual" role="tabpanel">
+          <div class="manual-wrap">
+            <div class="row-list" id="rowList"></div>
+            <div class="manual-foot">
+              <button type="button" class="btn-action" id="addBtn" disabled>添加商品</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 查询结果：只做型号与规格报价查询，不生成询价单 -->
+    <section id="view-result" hidden>
+      <div class="result-head">
+        <div>
+          <h2 class="result-title">查询匹配结果</h2>
+          <p class="result-sub">仅查询商品与规格报价，勾选核对无误的行后导出。</p>
+        </div>
+        <div class="result-actions">
+          <button type="button" class="btn-action" id="exportExcelBtn">导出Excel</button>
+          <button type="button" class="btn-action" id="backToPasteBtn">返回修改</button>
+        </div>
+      </div>
+      <div class="result-summary" id="resultSummary"></div>
+      <div class="result-table-wrap">
+        <table class="result-table">
+          <thead>
+            <tr>
+              <th class="check-col"><input type="checkbox" id="checkAll" aria-label="全选可导出的行"></th>
+              <th>行号</th>
+              <th>商品信息</th>
+              <th>规格</th>
+              <th>价格</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="resultBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="site-shell">
+    <div class="site-footer-brand"><img src="/static/img/favicon.ico" alt="易梯图标"><span>易梯配件库</span></div>
+    <span>© 2026 易梯科技</span>
+  </div>
+</footer>
+
+<script src="/static/js/ui-toast.js?v=20261223-1"></script>
+<script src="/static/js/bulk-parse.js?v=20261222-1"></script>
+<script src="/static/js/bulk.js?v=20261223-2"></script>
+</body>
+</html>

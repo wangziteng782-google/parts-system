@@ -36,19 +36,9 @@
         return data;
     }
 
-    var toastTimer = null;
+    // 统一轻提示：委托公共组件 UIToast
     function toast(message, type) {
-        var box = $('mxToast');
-        if (!box) {
-            box = document.createElement('div');
-            box.id = 'mxToast';
-            box.className = 'toast';
-            document.body.appendChild(box);
-        }
-        box.textContent = message;
-        box.className = 'toast show' + (type === 'error' ? ' error' : '');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(function () { box.className = 'toast'; }, 2600);
+        UIToast.show(message, type || 'success');
     }
 
     function scopeTag(scope, label) {

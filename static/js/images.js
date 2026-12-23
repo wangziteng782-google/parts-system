@@ -895,15 +895,9 @@
             }
         }
 
-        let toastHideTimer = null;
+        // 统一轻提示：委托公共组件 UIToast
         function showToast(msg, type) {
-            const toast = document.getElementById('toast');
-            toast.textContent = msg;
-            toast.className = `toast ${type} show`;
-            toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
-            toast.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
-            if (toastHideTimer) clearTimeout(toastHideTimer);
-            toastHideTimer = setTimeout(() => toast.classList.remove('show'), type === 'error' ? 3600 : 2400);
+            UIToast.show(msg, type || 'success');
         }
 
         function escapeHtml(str) {

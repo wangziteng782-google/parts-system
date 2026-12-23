@@ -1346,7 +1346,7 @@
 
         function openCombinationSupplier(encodedSpecs) {
             const specs = JSON.parse(decodeURIComponent(encodedSpecs));
-            openSupplierPanel(specsAttr(specs));
+            openSupplierPanel(JSON.stringify(specs));
         }
 
         async function deleteVariantCombination(encodedGroupId, priceCount) {

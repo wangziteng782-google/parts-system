@@ -681,14 +681,7 @@ const ICON_LOCATION = '<svg viewBox="0 0 1024 1024" width="14" height="14" fill=
 function renderGoodsRows() {
     inquiryEls.goodsRows.innerHTML = inquiryState.goods.map((good, index) => {
         // 配件库带过来的图排在前面，和手动上传的图一样能预览、能删
-        const remoteThumbs = (good.remoteImages || []).map((url, remoteIndex) => `
-            <div class="inquiry-upload-item" data-preview-remote-image="${remoteIndex}">
-                <img src="${escapeSalesHtml(url)}" alt="">
-                <span class="inquiry-upload-actions">
-                    <button type="button" data-preview-remote-image="${remoteIndex}" title="预览">${ICON_ZOOM_IN}</button>
-                    <button type="button" data-remove-remote-image="${remoteIndex}" title="删除">${ICON_DELETE}</button>
-                </span>
-            </div>`).join('');
+        const remoteThumbs = remoteImageThumbsHtml(good);
         const files = good.files || [];
         const thumbs = files.map(item => imageThumbHtml(good, item)).join('');
         return `
@@ -774,7 +767,7 @@ let uploadItemSeq = 0;
 
 const ICON_CHECK = '<svg viewBox="0 0 1024 1024" width="12" height="12" fill="currentColor"><path d="M912 190h-69.9c-9.8 0-19.1 4.5-25.1 12.2L404.7 724.5 207 474a32 32 0 0 0-25.6-12.1H111.4c-7.7 0-12.2 8.9-7.8 15.1l267.8 353.2c12.2 16.1 36 16.1 48.2 0L914 205.1c4.4-6.2-.1-15.1-7.8-15.1z"/></svg>';
 
-function appendImageFiles(good, files) {
+function appendImageFiles(good, files, rerender = renderGoodsRows, onUpdate = null) {
     if (!good) return;
     good.files = good.files || [];
     const list = Array.from(files || []).filter(Boolean);
@@ -791,9 +784,9 @@ function appendImageFiles(good, files) {
         };
         good.files.push(item);
         // 选完就压、压完直传，提交时只拼已上传的 URL
-        processGoodImage(good, item);
+        processGoodImage(good, item, rerender, onUpdate);
     }
-    renderGoodsRows();
+    rerender();
 }
 
 // 上传成功沿用全站同一条提示，不再单独维护一套
@@ -801,11 +794,11 @@ function showUploadSuccessToast(fileName) {
     showSalesToast(`${fileName}上传成功`, 'success');
 }
 
-async function processGoodImage(good, item) {
+async function processGoodImage(good, item, rerender = renderGoodsRows, onUpdate = null) {
     try {
         item.stage = 'compressing';
         item.error = '';
-        updateImageThumb(good, item);
+        updateImageThumb(good, item, rerender, onUpdate);
         const compressed = await compressImageForOa(item.file);
         if (compressed !== item.file) {
             URL.revokeObjectURL(item.url);
@@ -813,15 +806,15 @@ async function processGoodImage(good, item) {
             item.url = URL.createObjectURL(compressed);
         }
         item.stage = 'uploading';
-        updateImageThumb(good, item);
+        updateImageThumb(good, item, rerender, onUpdate);
         item.remoteUrl = await uploadOaImage(item.file);
         item.stage = 'done';
-        updateImageThumb(good, item);
+        updateImageThumb(good, item, rerender, onUpdate);
         showUploadSuccessToast(item.originalName);
     } catch (error) {
         item.stage = 'failed';
         item.error = error?.message || '图片上传失败';
-        updateImageThumb(good, item);
+        updateImageThumb(good, item, rerender, onUpdate);
         showSalesToast(item.error, 'error');
     }
 }
@@ -863,14 +856,27 @@ function imageThumbHtml(good, item) {
     </div>`;
 }
 
-function updateImageThumb(good, item) {
+function remoteImageThumbsHtml(good) {
+    return (good.remoteImages || []).map((url, remoteIndex) => `
+        <div class="inquiry-upload-item" data-preview-remote-image="${remoteIndex}">
+            <img src="${escapeSalesHtml(url)}" alt="">
+            <span class="inquiry-upload-actions">
+                <button type="button" data-preview-remote-image="${remoteIndex}" title="预览">${ICON_ZOOM_IN}</button>
+                <button type="button" data-remove-remote-image="${remoteIndex}" title="删除">${ICON_DELETE}</button>
+            </span>
+        </div>`).join('');
+}
+
+function updateImageThumb(good, item, rerender = renderGoodsRows, onUpdate = null) {
     const node = document.querySelector(`.inquiry-upload-item[data-upload-key="${item.key}"]`);
     if (!node) {
-        renderGoodsRows();
+        rerender();
+        onUpdate?.(good, item);
         return;
     }
     // 只替换这一张缩略图，避免重绘整卡打断正在填写的字段
     node.outerHTML = imageThumbHtml(good, item);
+    onUpdate?.(good, item);
 }
 
 /* ---------------- 图片预览 ---------------- */
@@ -1412,26 +1418,26 @@ async function submitInquiry() {
     if (inquiryState.submitting) return;
     inquiryEls.error.textContent = '';
     if (!inquiryState.client) {
-        inquiryEls.error.textContent = '请先选择客户';
+        showSalesToast('请先选择客户', 'error');
         return;
     }
     const goods = collectGoods();
     if (!goods.length) {
-        inquiryEls.error.textContent = '请至少填写一个商品名称';
+        showSalesToast('请至少填写一个商品名称', 'error');
         return;
     }
     if (goods.some(good => good.goods_num <= 0)) {
-        inquiryEls.error.textContent = '商品数量必须大于 0';
+        showSalesToast('商品数量必须大于 0', 'error');
         return;
     }
     if (goods.some(good => (good.files || []).some(item => item.stage !== 'done'))) {
-        inquiryEls.error.textContent = '图片还在压缩或上传，请等完成后再提交';
+        showSalesToast('图片还在压缩或上传，请等完成后再提交', 'warning');
         return;
     }
 
     const chat = collectChat();
     if (!chat.content) {
-        inquiryEls.error.textContent = '请填写沟通内容，OA 用它生成询价单';
+        showSalesToast('请填写沟通内容，OA 用它生成询价单', 'error');
         return;
     }
     inquiryState.submitting = true;
@@ -1472,7 +1478,6 @@ async function submitInquiry() {
         const message = done
             ? `询价单已生成，${done}/${goods.length} 个商品成功，失败：${error.message}`
             : error.message;
-        inquiryEls.error.textContent = message;
         showSalesToast(message, 'error');
     } finally {
         inquiryState.submitting = false;

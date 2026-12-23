@@ -65,7 +65,7 @@ PURCHASE_ROLE_IDS = _parse_role_ids(
 INTERNAL_ROLE_IDS = ADMIN_ROLE_IDS | SALES_ROLE_IDS | PURCHASE_ROLE_IDS
 
 PUBLIC_PATHS = {"/favicon.ico", "/api/health"}
-PROTECTED_PAGES = {"/", "/goods", "/goods.html", "/goods-sku", "/logs", "/sales", "/sales-multipliers", "/inquiries", "/inquiry-match"}
+PROTECTED_PAGES = {"/", "/goods", "/goods.html", "/goods-sku", "/logs", "/sales", "/bulk", "/sales-multipliers", "/inquiries", "/inquiry-match"}
 PROTECTED_SCHEMA_PATHS = {"/docs", "/redoc", "/openapi.json"}
 
 # ========== OA接口跨域配置 ==========
@@ -205,12 +205,12 @@ def _authorize_request(user: Optional[dict], path: str) -> None:
     if role_group in {"admin", "purchase"}:
         return
     if role_group == "sales":
-        if path in {"/", "/sales"}:
+        if path in {"/", "/sales", "/bulk"}:
             return
         if path == "/api/sales" or path.startswith("/api/sales/"):
             return
         raise AuthenticationError(
-            "销售账号只能访问销售查询页面",
+            "销售账号只能访问销售查询与批量询价页面",
             status_code=403,
         )
     raise AuthenticationError("当前角色没有访问权限", status_code=403)

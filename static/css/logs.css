@@ -12,7 +12,10 @@
     --orange-soft: #fff5e8;
     --red: #e05252;
     --red-soft: #fff0f0;
-    font-family: Inter, "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-family: "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑", Arial, sans-serif;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizelegibility;
 }
 
 * { box-sizing: border-box; }
@@ -393,48 +396,6 @@ tbody tr:hover { background: #fafcff; }
 .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; }
 .detail-item span { display: block; margin-bottom: 5px; color: #929daf; font-size: 12px; }
 .detail-item strong { font-size: 13px; }
-
-/* 和销售页一致：白底卡片、顶部居中、圆形图标 */
-.toast {
-    position: fixed;
-    top: 84px;
-    left: 50%;
-    z-index: 120;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    max-width: min(420px, calc(100vw - 40px));
-    visibility: hidden;
-    padding: 10px 16px;
-    color: #303133;
-    border: 1px solid #e4e7ed;
-    border-radius: 8px;
-    background: #fff;
-    box-shadow: 0 6px 20px rgba(0,0,0,.12);
-    font-size: 14px;
-    line-height: 1.4;
-    opacity: 0;
-    pointer-events: none;
-    transform: translate(-50%, -10px);
-    transition: opacity .2s ease, transform .2s ease, visibility .2s;
-}
-.toast.show { visibility: visible; opacity: 1; transform: translate(-50%, 0); }
-.toast::before {
-    content: '';
-    width: 18px;
-    height: 18px;
-    flex: 0 0 auto;
-    border-radius: 50%;
-    background-color: #67c23a;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
-    background-position: center;
-    background-repeat: no-repeat;
-    background-size: 11px 11px;
-}
-.toast.error::before {
-    background-color: #f56c6c;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='18' y1='6' x2='6' y2='18'/%3E%3Cline x1='6' y1='6' x2='18' y2='18'/%3E%3C/svg%3E");
-}
 
 @media (max-width: 1300px) {
     .filter-form { grid-template-columns: 1.35fr 1fr 1fr .8fr .8fr auto; gap: 9px; }

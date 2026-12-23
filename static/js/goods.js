@@ -851,7 +851,7 @@
             if (!row.specs) row.specs = specs;
         });
         syncGlobals();
-        await openSupplierPanel(specsAttr(specs));
+        await openSupplierPanel(JSON.stringify(specs));
         if (typeof addPanelSupplier === 'function') await addPanelSupplier();
     }
 
@@ -969,7 +969,7 @@
             if (!row.specs) row.specs = specs;
         });
         syncGlobals();
-        await openSupplierPanel(specsAttr(specs), true);
+        await openSupplierPanel(JSON.stringify(specs), true);
         watchPanelClose();
     }
 
@@ -1003,7 +1003,7 @@
             if (!row.specs) row.specs = specs;
         });
         syncGlobals();
-        await openSupplierPanel(specsAttr(specs));
+        await openSupplierPanel(JSON.stringify(specs));
         // 面板渲染完再定位到该供应商，否则详情区会停在空状态
         const target = (combo.prices || []).find(function (row) {
             return rowKey(row) === targetKey;

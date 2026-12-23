@@ -6,7 +6,8 @@
     <title>{% if view_mode|default('internal') == 'internal' %}销售商品查询{% else %}易梯 - 电梯配件{% endif %}</title>
     <link rel="icon" href="/static/img/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/static/img/site-logo.png">
-    <link rel="stylesheet" href="/static/css/sales.css?v=20261222-1">
+    <link rel="stylesheet" href="/static/css/sales.css?v=20261223-5">
+    <link rel="stylesheet" href="/static/css/ui-toast.css?v=20261223-1">
     {% if view_mode|default('internal') != 'internal' %}
     <link rel="stylesheet" href="/static/css/portal-contact.css?v=20261130-2">
     {% endif %}
@@ -41,7 +42,7 @@
                 <a class="sales-brand" href="/sales" aria-label="返回销售查询首页">
                     <img src="/static/img/site-logo.png" alt="易梯配件库图标">
                     <div>
-                        <div class="brand-name">易梯<span>配件库</span></div>
+                        <div class="brand-name">易梯<span>产品库</span></div>
                     </div>
                 </a>
 
@@ -575,12 +576,10 @@
                                 <label class="inquiry-field"><span class="inquiry-field-label">收款金额</span><input type="text" id="salesOrderPayAmount" placeholder="请输入收款金额"></label>
                                 <label class="inquiry-field"><span class="inquiry-field-label">付款日期</span><input type="date" id="salesOrderTradeDate"></label>
                                 <div class="order-pay-uploads span-2">
-                                    <label class="inquiry-field is-top order-upload-field"><span class="inquiry-field-label">收款图片</span><span class="order-upload" data-order-upload="pay" title="点击上传，也可以复制粘贴图片">
-                                        <input type="file" id="salesOrderPayImage" accept="image/*">
-                                        <img id="salesOrderPayImageThumb" hidden alt="收款图片">
-                                        <span class="order-upload-plus">＋</span>
+                                    <div class="inquiry-field is-top order-upload-field"><span class="inquiry-field-label">收款图片</span>
+                                        <div class="order-upload-images" id="salesOrderPayImages" data-order-image-field="pay"><label class="inquiry-upload-plus" data-drop-zone data-image-field="pay" title="点击上传，也可以拖拽文件进来"><span>＋</span><input type="file" data-image-input data-image-field="pay" hidden></label></div>
                                         <input type="hidden" id="salesOrderPayImageUrl">
-                                    </span></label>
+                                    </div>
                                     <label class="inquiry-field is-top"><span class="inquiry-field-label">付款备注</span><textarea id="salesOrderPayRemark" rows="2" placeholder="请输入付款备注"></textarea></label>
                                 </div>
                                 <div class="order-pay-diffs">
@@ -599,12 +598,10 @@
                                         <option value="">不填写</option><option value="0">待返款</option><option value="2">已驳回</option><option value="3">已返款</option><option value="4">已取消</option>
                                     </select></label>
                                 </div>
-                                <label class="inquiry-field is-top order-upload-field order-refund-qrcode"><span class="inquiry-field-label">收款码</span><span class="order-upload" data-order-upload="refund" title="点击上传，也可以复制粘贴图片">
-                                    <input type="file" id="salesOrderRefundImage" accept="image/*">
-                                    <img id="salesOrderRefundImageThumb" hidden alt="返款图片">
-                                    <span class="order-upload-plus">＋</span>
+                                <div class="inquiry-field is-top order-upload-field order-refund-qrcode"><span class="inquiry-field-label">收款码</span>
+                                    <div class="order-upload-images" id="salesOrderRefundImages" data-order-image-field="refund"><label class="inquiry-upload-plus" data-drop-zone data-image-field="refund" title="点击上传，也可以拖拽文件进来"><span>＋</span><input type="file" data-image-input data-image-field="refund" hidden></label></div>
                                     <input type="hidden" id="salesOrderRefundImageUrl">
-                                </span></label>
+                                </div>
                                 <label class="inquiry-field order-refund-image-text"><span class="inquiry-field-label">返款图片</span><input type="text" id="salesOrderQrcode" class="is-readonly" value="未上传" readonly></label>
                             </div>
                         </div>
@@ -621,7 +618,7 @@
                                 <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>下单日期</span><input type="date" id="salesOrderDate"></label>
                                 <label class="inquiry-field"><span class="inquiry-field-label">订单状态</span><input type="text" id="salesOrderOrderState" class="is-readonly" value="询价中" readonly></label>
                                 <label class="inquiry-field span-3 is-top"><span class="inquiry-field-label">订单备注</span><textarea id="salesOrderRemark" rows="2" placeholder="请输入订单备注"></textarea></label>
-                                <label class="inquiry-field span-3 is-top"><span class="inquiry-field-label">下单沟通内容</span><textarea id="salesOrderContent" rows="2" maxlength="500"></textarea></label>
+                                <label class="inquiry-field span-3 is-top"><span class="inquiry-field-label"><i>*</i>询价单沟通</span><textarea id="salesOrderContent" rows="2" maxlength="500" placeholder="请输入询价单沟通内容"></textarea></label>
                             </div>
                         </div>
                     </section>
@@ -638,7 +635,7 @@
                             <div class="inquiry-goods-card">
                                 <div class="order-goods-media">
                                     <span class="order-goods-media-label">商品图片：</span>
-                                    <div class="order-goods-images" id="salesOrderGoodsImages"><label class="inquiry-upload-plus" data-order-upload="goods" title="点击上传，也可以复制粘贴图片"><span>＋</span><input type="file" id="salesOrderGoodsImageInput" accept="image/*" multiple hidden></label></div>
+                                    <div class="order-goods-images" id="salesOrderGoodsImages" data-order-image-field="goods"></div>
                                     <strong id="salesOrderGoodsTitle" hidden>当前商品</strong>
                                     <span class="order-goods-more">更多操作</span>
                                 </div>
@@ -726,18 +723,17 @@
     </div>
     {% endif %}
 
-    <div class="sales-toast" id="salesToast"></div>
-
     {% if view_mode|default('internal') != 'internal' %}
     <!-- 门户悬浮客服：鼠标悬浮/点击展开面板 -->
     {% include "partials/portal_contact.html" %}
     {% endif %}
 
     <script>window.__OA_TEST_TOKEN__ = "{{ oa_test_token }}";</script>
-    <script src="/static/js/sales.js?v=20261221-1"></script>
+    <script src="/static/js/ui-toast.js?v=20261223-1"></script>
+    <script src="/static/js/sales.js?v=20261222-1"></script>
     {% if view_mode|default('internal') == 'internal' %}
-    <script src="/static/js/sales-inquiry.js?v=20261222-1"></script>
-    <script src="/static/js/sales-order.js?v=20261222-1"></script>
+    <script src="/static/js/sales-inquiry.js?v=20261223-3"></script>
+    <script src="/static/js/sales-order.js?v=20261224-3"></script>
     {% else %}
     <script src="/static/js/portal-contact.js?v=20261130-1"></script>
     {% endif %}

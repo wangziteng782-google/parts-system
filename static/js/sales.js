@@ -59,7 +59,6 @@ const salesEls = {
     feedbackTypeError: document.getElementById('salesFeedbackTypeError'),
     feedbackDescriptionError: document.getElementById('salesFeedbackDescriptionError'),
     feedbackSubmit: document.getElementById('salesFeedbackSubmitButton'),
-    toast: document.getElementById('salesToast'),
 };
 
 let activeSalesDetailOrderGoodsId = null;
@@ -170,14 +169,9 @@ async function salesRequest(url, options = {}) {
     return response.json();
 }
 
-function showSalesToast(message, type = '') {
-    salesEls.toast.textContent = message;
-    salesEls.toast.className = `sales-toast show ${type}`.trim();
-    clearTimeout(showSalesToast.timer);
-    showSalesToast.timer = setTimeout(() => {
-        // 只收起显示状态，保留 success/error：淡出动画期间图标不能变回默认灰叹号
-        salesEls.toast.classList.remove('show');
-    }, 2600);
+// 统一轻提示：委托公共组件 UIToast，样式/内容/时长见 ui-toast.css 与规范文档
+function showSalesToast(message, type = 'success') {
+    UIToast.show(message, type);
 }
 
 async function loadSalesProducts() {
@@ -1606,9 +1600,27 @@ document.addEventListener('visibilitychange', () => {
     loadSalesProducts();
 });
 
+// 从批量页等入口带关键词跳过来时，直接还原搜索框和首次查询条件
+const initialKeyword = new URLSearchParams(location.search).get('keyword');
+if (initialKeyword) {
+    salesState.keyword = initialKeyword.trim();
+    if (salesEls.input) salesEls.input.value = salesState.keyword;
+}
+
 bindSalesEvents();
 setSalesView(salesState.view);
-loadSalesProducts();
+// 从批量页带 open_id 跳过来时，列表加载完直接打开该商品详情
+const initialOpenId = Number(new URLSearchParams(location.search).get('open_id'));
+loadSalesProducts().then(() => {
+    if (!initialOpenId) return;
+    const index = salesState.items.findIndex(item => Number(item.id) === initialOpenId);
+    if (index < 0) return;
+    openSalesProductDetail(index);
+    // 打开后去掉地址栏参数，刷新页面不会重复弹出
+    const url = new URL(location.href);
+    url.searchParams.delete('open_id');
+    history.replaceState(null, '', url);
+});
 
 // 门户登录成功：复用销售页全局 toast，登录后跳过来只提示一次
 try {

@@ -9,8 +9,10 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import date, datetime
 import os
 from typing import Optional
+from urllib.parse import quote
 
 from fastapi import HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 import pymysql
 
@@ -21,6 +23,7 @@ from ..config import IMAGE_FIELDS, logger
 from ..model import get_db
 from ..multipliers import resolve_multiplier
 from ..util import parse_image_urls
+from ..util.bulk_export import BulkExportRow, build_bulk_export_workbook
 
 
 # ============================================================
@@ -63,6 +66,22 @@ class SalesInquiryLinkRequest(BaseModel):
     order_goods_id: int
     part_id: Optional[int] = None
     variant_group_id: Optional[str] = None
+
+
+class BulkMatchRow(BaseModel):
+    """批量查询单行：只保留行身份和型号，不含数量等业务字段。"""
+    row_index: int
+    raw_text: str = ""
+    model_text: str = ""
+    spec_text: str = ""
+
+
+class BulkMatchRequest(BaseModel):
+    rows: list[BulkMatchRow]
+
+
+class BulkExportRequest(BaseModel):
+    rows: list[BulkExportRow]
 
 
 # 【查询步骤 8】销售侧系数适配层：把商品/SKU 上下文交给统一 resolver，只返回系数值。
@@ -559,8 +578,81 @@ def _strip_space(text: str) -> str:
     return text.replace(" ", "").replace("　", "")
 
 
+# 只返回销售详情页真正展示的商品维度字段；质保、发货地、发货时间、报价有效期、
+# 每日截单时间这些以 product_variant_prices 的报价行为准，商品主表不再带
+_PARTS_DETAIL_COLUMNS = [
+    "applicable_elevator_brand", "substitute_model", "precautions",
+    "technical_params", "remark", "remark_2", "updater", "filler",
+]
+
+
+def _fetch_parts_by_model_keys(keys: list[str]) -> dict[str, list[dict]]:
+    """按型号等值批量取商品：一次查询命中所有精确型号。
+
+    批量询价一次最多 250 行，逐行调用列表查询会跑成几百次统计和算价。
+    这里把所有型号拼成一次 IN 查询，命中后统一算价，再按型号分桶返回。
+    """
+    normalized: dict[str, str] = {}
+    for key in keys:
+        norm = _strip_space(key).lower()
+        if norm:
+            normalized.setdefault(norm, key)
+    if not normalized:
+        return {}
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+        placeholders = ",".join(["%s"] * len(normalized))
+        where_sql = (
+            " WHERE p.status=1 AND LOWER(REPLACE(REPLACE(p.model,' ',''),'　','')) IN ("
+            + placeholders + ")"
+        )
+        select_columns = ", ".join(
+            [f"p.{field}" for field in _PARTS_DETAIL_COLUMNS + IMAGE_FIELDS]
+        )
+        rows = _fetch_parts_rows(
+            cursor, select_columns, where_sql,
+            list(normalized.keys()), "p.id DESC", None,
+        )
+        single_prices = _collect_single_prices(
+            cursor, [r["id"] for r in rows if r["variant_count"] == 1]
+        )
+        variant_bounds = _collect_variant_bounds(cursor, rows)
+        buckets: dict[str, list[dict]] = {}
+        for row in rows:
+            item = _build_parts_item(
+                row, single_prices.get(row["id"], {}), _PARTS_DETAIL_COLUMNS, variant_bounds
+            )
+            norm = _strip_space((item.get("model") or "")).lower()
+            bucket = buckets.setdefault(norm, [])
+            if len(bucket) < 5:
+                bucket.append(item)
+        return buckets
+    finally:
+        conn.close()
+
+
+def _model_search_keys(model_text: str) -> list[str]:
+    """型号检索键：整串优先，其次取空格分隔的首段。
+
+    表格里常见「GSC1-0901DT 110V50Hz」这种写法（型号后面跟电压/频率），
+    整串检索会多出条件命中不到任何商品，退回首段才查得到对应型号。
+    """
+    keys: list[str] = []
+    normalized = _strip_space(model_text).lower()
+    if normalized:
+        keys.append(normalized)
+    tokens = model_text.split()
+    if len(tokens) > 1:
+        head = _strip_space(tokens[0]).lower()
+        if head and head not in keys:
+            keys.append(head)
+    return keys
+
+
 # 【查询步骤 2】拼商品查询条件、取主商品行，并触发步骤 3~6。
-def _fetch_parts_products(keyword: str, sort: str, limit: int):
+def _fetch_parts_products(keyword: str, sort: str, limit: int, with_total: bool = True):
+    """with_total=False 时跳过总数统计，批量查询只要候选、不需要总数时用。"""
     where = ["COALESCE(TRIM(p.product_name), '') <> ''", "p.status=1"]
     params = []
     if keyword:
@@ -607,18 +699,17 @@ def _fetch_parts_products(keyword: str, sort: str, limit: int):
 
     # 只返回销售详情页真正展示的商品维度字段；质保、发货地、发货时间、报价有效期、
     # 每日截单时间这些以 product_variant_prices 的报价行为准，商品主表不再带
-    detail_columns = [
-        "applicable_elevator_brand", "substitute_model", "precautions",
-        "technical_params", "remark", "remark_2", "updater", "filler",
-    ]
+    detail_columns = _PARTS_DETAIL_COLUMNS
     all_select_columns = ", ".join(
         [f"p.{field}" for field in detail_columns + IMAGE_FIELDS]
     )
     conn = get_db()
     try:
         cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) AS total FROM parts p" + where_sql, params)
-        total = int(cursor.fetchone()["total"])
+        total = 0
+        if with_total:
+            cursor.execute("SELECT COUNT(*) AS total FROM parts p" + where_sql, params)
+            total = int(cursor.fetchone()["total"])
 
         rows = _fetch_parts_rows(
             cursor, all_select_columns, where_sql,
@@ -1125,6 +1216,131 @@ async def sales_products(
     if keyword:
         _record_sales_query(keyword, has_result=(parts_total + inquiry_total > 0))
     return response_data
+
+
+@app.post("/api/sales/bulk/match")
+async def bulk_match(request: BulkMatchRequest):
+    """批量按型号查询销售商品候选；只查询，不生成询价单、不写 OA。"""
+    rows = request.rows
+    if len(rows) > 250:
+        raise HTTPException(status_code=400, detail="最多支持 250 行")
+    if not rows:
+        return {"items": [], "total": 0, "matched": 0}
+
+    prepared = []
+    for row in rows:
+        if row.row_index <= 0:
+            raise HTTPException(status_code=400, detail="行号无效")
+        model_text = (row.model_text or "").strip()
+        prepared.append((row, model_text, _model_search_keys(model_text)))
+
+    search_keys = sorted({key for entry in prepared for key in entry[2]})
+    # 只做精确型号匹配；模糊搜索仅在编辑型号的下拉联想里由销售人工确认
+    exact_buckets = _fetch_parts_by_model_keys(search_keys)
+    cache = {}
+    for search_key in search_keys:
+        exact = exact_buckets.get(_strip_space(search_key).lower()) or []
+        cache[search_key] = {"exact": exact, "exact_count": len(exact)}
+
+    candidate_items = []
+    for bucket in cache.values():
+        candidate_items.extend(bucket["exact"])
+    variant_map = _fetch_variant_combinations([item["id"] for item in candidate_items])
+
+    def shape(item):
+        return {
+            "product_id": item["id"],
+            "product_name": item.get("product_name"),
+            "model": item.get("model"),
+            "specification": item.get("specification"),
+            "product_brand": item.get("product_brand"),
+            "product_type": item.get("product_type"),
+            "nature": item.get("nature"),
+            "image": item.get("image"),
+            "images": item.get("images"),
+            "record_source": item.get("record_source", "parts"),
+            "record_source_label": item.get("record_source_label"),
+            "substitute_model": item.get("substitute_model"),
+            "applicable_elevator_brand": item.get("applicable_elevator_brand"),
+            "technical_params": item.get("technical_params"),
+            "remark": item.get("remark"),
+            "updater": item.get("updater"),
+            "quote_updated_at": item.get("quote_updated_at"),
+            "display_type": item.get("display_type"),
+            "display_price": item.get("display_price"),
+            "display_price_min": item.get("display_price_min"),
+            "display_price_max": item.get("display_price_max"),
+            "has_any_price": bool(item.get("has_any_price")),
+            "variant_combinations": variant_map.get(item["id"], []),
+        }
+
+    result_items = []
+    matched = 0
+    for row, model_text, search_keys in prepared:
+        if not search_keys:
+            status = "invalid"
+            candidates = []
+            selected_product_id = None
+            error = "型号为空"
+            used_key = ""
+        else:
+            # 整串查不到时，退回空格分隔的首段（「型号 电压频率」写法）
+            bucket = None
+            used_key = search_keys[0]
+            for key in search_keys:
+                candidate_bucket = cache.get(key) or {}
+                if candidate_bucket.get("exact"):
+                    bucket = candidate_bucket
+                    used_key = key
+                    break
+            if bucket is None:
+                bucket = cache.get(search_keys[0]) or {}
+            if bucket.get("exact"):
+                status = "exact" if bucket["exact_count"] == 1 else "multi_exact"
+                candidates = [shape(item) for item in bucket["exact"]]
+            else:
+                status = "none"
+                candidates = []
+            # 精确命中唯一商品时自动选中；多候选仍由销售手动确认
+            selected_product_id = candidates[0]["product_id"] if status == "exact" else None
+            error = None
+            if status in ("exact", "multi_exact"):
+                matched += 1
+        result_items.append({
+            "row_index": row.row_index,
+            "raw_text": row.raw_text,
+            "model_text": model_text,
+            "normalized_model": used_key,
+            "spec_text": row.spec_text,
+            "status": status,
+            "error": error,
+            "candidates": candidates,
+            "selected_product_id": selected_product_id,
+        })
+    return {"items": result_items, "total": len(result_items), "matched": matched}
+
+
+@app.post("/api/sales/bulk/export")
+async def bulk_export(request: BulkExportRequest):
+    """批量询价结果导出 Excel：价格信息与发货信息。"""
+    if not request.rows:
+        raise HTTPException(status_code=400, detail="没有可导出的数据")
+    if len(request.rows) > 250:
+        raise HTTPException(status_code=400, detail="最多支持 250 行")
+    output = build_bulk_export_workbook(request.rows)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"批量询价报价单_{timestamp}.xlsx"
+    ascii_name = f"bulk_quote_{timestamp}.xlsx"
+    return StreamingResponse(
+        output,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{ascii_name}"; '
+                f"filename*=UTF-8''{quote(filename)}"
+            )
+        },
+    )
 
 
 @app.get("/api/sales/inquiry-communications")

@@ -57,3 +57,16 @@ async def sales_page(request: Request):
             "oa_test_token": (os.getenv("OA_TEST_TOKEN") or "").strip(),
         },
     )
+
+
+@app.get("/bulk", response_class=HTMLResponse)
+async def bulk_page(request: Request):
+    """批量询价页面。"""
+    user = getattr(request.state, "current_user", None) or {}
+    return templates.TemplateResponse(
+        request=request,
+        name="bulk.html",
+        context={
+            "sales_user_name": user.get("nickname") or user.get("username") or "内部同事",
+        },
+    )

@@ -31,7 +31,7 @@ TEST_DB = {
     "host": "localhost",
     "port": 3306,
     "user": "root",
-    "password": "1234",
+    "password": "root",
     "database": "parts_database",
     "charset": "utf8mb4",
     "connect_timeout": 10,

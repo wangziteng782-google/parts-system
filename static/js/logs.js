@@ -127,9 +127,7 @@
     }
 
     function showToast(message, type = "success") {
-        el.toast.textContent = message;
-        el.toast.className = `toast ${type} show`;
-        window.setTimeout(() => el.toast.classList.remove("show"), 2200);
+        UIToast.show(message, type);
     }
 
     function queryParams() {

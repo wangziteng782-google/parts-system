@@ -157,7 +157,9 @@ log = logging.getLogger("inquiry_sync")
 LINK_PART_INQUIRIES = """
 UPDATE IGNORE part_inquiries pi
   JOIN inquiry_records r ON r.order_goods_id = pi.order_goods_id
-   SET pi.inquiry_mission_id = r.inquiry_mission_id
+   SET pi.inquiry_mission_id = r.inquiry_mission_id,
+       pi.matched_by = COALESCE(pi.matched_by, '系统自动'),
+       pi.matched_at = COALESCE(pi.matched_at, NOW())
  WHERE pi.inquiry_mission_id IS NULL
 """
 
@@ -305,8 +307,7 @@ def link_part_inquiries(conn, name):
         cur.execute(LINK_PART_INQUIRIES)
         affected = cur.rowcount
         conn.commit()
-        if affected:
-            log.info(f"[{name}] 一键询价关联回填 mission_id {affected} 条")
+        log.info(f"[{name}] 一键询价自动关联回填 {affected} 条")
         return affected
     except Exception as exc:
         log.warning(f"[{name}] 一键询价关联回填失败：{type(exc).__name__}: {exc}")
