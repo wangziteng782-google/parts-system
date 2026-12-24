@@ -20,10 +20,7 @@
         body: document.getElementById("logTableBody"),
         tableState: document.getElementById("tableState"),
         total: document.getElementById("totalCount"),
-        pageSize: document.getElementById("pageSize"),
-        pageInfo: document.getElementById("pageInfo"),
-        prev: document.getElementById("prevPage"),
-        next: document.getElementById("nextPage"),
+        pagination: document.getElementById("logPagination"),
         drawer: document.getElementById("detailDrawer"),
         drawerMask: document.getElementById("drawerMask"),
         drawerContent: document.getElementById("drawerContent"),
@@ -196,27 +193,46 @@
         document.getElementById("statPrice").textContent = stats.price || 0;
     }
 
+    let loadSeq = 0;
+
     async function loadLogs() {
-        if (state.loading) return;
+        const seq = ++loadSeq;
         state.loading = true;
         setTableState("正在加载操作日志...");
         try {
             const response = await fetch(`/api/logs?${queryParams()}`);
             if (!response.ok) throw new Error((await response.json()).detail || "日志加载失败");
             const data = await response.json();
+            // 连续翻页/切每页条数时只认最后一次请求，避免旧响应覆盖新页码
+            if (seq !== loadSeq) return;
+            state.page = data.page;
             state.pages = data.pages;
             renderRows(data.items);
             renderStats(data.stats);
             el.total.textContent = data.total;
-            el.pageInfo.textContent = `第 ${data.page} / ${data.pages} 页`;
-            el.prev.disabled = data.page <= 1;
-            el.next.disabled = data.page >= data.pages;
+            UIPagination.render(el.pagination, {
+                page: data.page,
+                pageSize: state.pageSize,
+                total: data.total || 0,
+                pageSizes: [10, 20, 50, 100],
+                hideOnSinglePage: false,
+                onChange: ({ page, pageSize, type }) => {
+                    if (type === "pageSize") {
+                        state.pageSize = pageSize;
+                        state.page = 1;
+                    } else {
+                        state.page = page;
+                    }
+                    loadLogs();
+                },
+            });
         } catch (error) {
+            if (seq !== loadSeq) return;
             el.body.innerHTML = "";
             setTableState(error.message || "日志加载失败", "!");
             showToast(error.message || "日志加载失败", "error");
         } finally {
-            state.loading = false;
+            if (seq === loadSeq) state.loading = false;
         }
     }
 
@@ -336,17 +352,6 @@
     });
 
     document.getElementById("refreshButton").addEventListener("click", loadLogs);
-    el.pageSize.addEventListener("change", () => {
-        state.pageSize = Number(el.pageSize.value);
-        state.page = 1;
-        loadLogs();
-    });
-    el.prev.addEventListener("click", () => {
-        if (state.page > 1) { state.page -= 1; loadLogs(); }
-    });
-    el.next.addEventListener("click", () => {
-        if (state.page < state.pages) { state.page += 1; loadLogs(); }
-    });
     el.body.addEventListener("click", event => {
         const button = event.target.closest("[data-log-id]");
         if (button) openDetail(button.dataset.logId);

@@ -6,8 +6,9 @@
     <title>数据操作日志</title>
     <link rel="icon" href="/static/img/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/static/img/site-logo.png">
-    <link rel="stylesheet" href="/static/css/logs.css?v=20261223-1">
+    <link rel="stylesheet" href="/static/css/logs.css?v=20261224-1">
     <link rel="stylesheet" href="/static/css/ui-toast.css?v=20261223-1">
+    <link rel="stylesheet" href="/static/css/ui-pagination.css?v=20261224-2">
 </head>
 <body>
     <main class="log-page">
@@ -128,23 +129,7 @@
                 </div>
             </div>
 
-            <footer class="pagination">
-                <div>
-                    每页
-                    <select id="pageSize">
-                        <option value="10">10</option>
-                        <option value="20" selected>20</option>
-                        <option value="50">50</option>
-                        <option value="100">100</option>
-                    </select>
-                    条
-                </div>
-                <div class="pager-controls">
-                    <button id="prevPage" type="button">上一页</button>
-                    <span id="pageInfo">第 1 / 1 页</span>
-                    <button id="nextPage" type="button">下一页</button>
-                </div>
-            </footer>
+            <footer class="pagination" id="logPagination"></footer>
         </section>
     </main>
 
@@ -161,6 +146,7 @@
     </aside>
 
     <script src="/static/js/ui-toast.js?v=20261223-1"></script>
-    <script src="/static/js/logs.js?v=20261212-3"></script>
+    <script src="/static/js/ui-pagination.js?v=20261224-3"></script>
+    <script src="/static/js/logs.js?v=20261224-2"></script>
 </body>
 </html>

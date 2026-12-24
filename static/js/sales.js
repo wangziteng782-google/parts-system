@@ -1346,28 +1346,23 @@ async function submitSalesFeedback(event) {
 }
 
 function renderSalesPagination() {
-    const pages = Math.ceil(salesState.total / salesState.pageSize);
-    if (pages <= 1) return;
-    const pageNumbers = new Set([1, pages, salesState.page - 1, salesState.page, salesState.page + 1]);
-    const validPages = [...pageNumbers].filter(page => page >= 1 && page <= pages).sort((a, b) => a - b);
-    let buttons = `<span>第 ${salesState.page} / ${pages} 页</span>`;
-    buttons += `<button type="button" ${salesState.page === 1 ? 'disabled' : ''} onclick="goSalesPage(${salesState.page - 1})">上一页</button>`;
-    let previous = 0;
-    validPages.forEach(page => {
-        if (previous && page - previous > 1) buttons += '<i>…</i>';
-        buttons += `<button type="button" class="${page === salesState.page ? 'active' : ''}" onclick="goSalesPage(${page})">${page}</button>`;
-        previous = page;
+    if (!salesEls.pagination) return;
+    UIPagination.render(salesEls.pagination, {
+        page: salesState.page,
+        pageSize: salesState.pageSize,
+        total: salesState.total,
+        pageSizes: [20, 50, 100],
+        onChange: ({ page, pageSize, type }) => {
+            if (type === 'pageSize') {
+                salesState.pageSize = pageSize;
+                salesState.page = 1;
+            } else {
+                salesState.page = page;
+            }
+            loadSalesProducts();
+            document.querySelector('.sales-result-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        },
     });
-    buttons += `<button type="button" ${salesState.page === pages ? 'disabled' : ''} onclick="goSalesPage(${salesState.page + 1})">下一页</button>`;
-    salesEls.pagination.innerHTML = buttons;
-}
-
-function goSalesPage(page) {
-    const pages = Math.ceil(salesState.total / salesState.pageSize);
-    if (page < 1 || page > pages || page === salesState.page) return;
-    salesState.page = page;
-    loadSalesProducts();
-    document.querySelector('.sales-result-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function setSalesView(view) {

@@ -658,7 +658,6 @@ async function init() {
             const data = await res.json();
             totalRecords = data.total;
             const products = data.items;
-            const totalPages = Math.ceil(totalRecords / PAGE_SIZE);
             const countEl = document.getElementById('productCount');
             const start = totalRecords ? (currentPage - 1) * PAGE_SIZE + 1 : 0;
             const end = Math.min(currentPage * PAGE_SIZE, totalRecords);
@@ -687,7 +686,7 @@ async function init() {
                     </div>
                 </div>`;
             }).join('');
-            renderPagination(totalPages);
+            renderPagination();
         }
 
         async function toggleDuplicateMark(productId, button) {
@@ -725,31 +724,19 @@ async function init() {
             }
         }
 
-        function renderPagination(totalPages) {
+        function renderPagination() {
             const pagEl = document.getElementById('pagination');
-            if (totalPages <= 1) { pagEl.innerHTML = ''; return; }
-            let html = `<button ${currentPage <= 1 ? 'disabled' : ''} onclick="loadProducts(${currentPage - 1})">&#8249;</button>`;
-            const pages = buildPageNumbers(currentPage, totalPages);
-            pages.forEach(p => {
-                if (p === '...') html += `<span class="dots">...</span>`;
-                else html += `<button class="${p === currentPage ? 'active' : ''}" onclick="loadProducts(${p})">${p}</button>`;
+            if (!pagEl) return;
+            UIPagination.render(pagEl, {
+                page: currentPage,
+                pageSize: PAGE_SIZE,
+                total: totalRecords,
+                showTotal: false,
+                onChange: ({ page }) => {
+                    currentPage = page;
+                    loadProducts();
+                },
             });
-            html += `<button ${currentPage >= totalPages ? 'disabled' : ''} onclick="loadProducts(${currentPage + 1})">&#8250;</button>`;
-            pagEl.innerHTML = html;
-        }
-
-        function buildPageNumbers(current, total) {
-            const pages = [];
-            const delta = 2;
-            if (total <= 7) { for (let i = 1; i <= total; i++) pages.push(i); return pages; }
-            pages.push(1);
-            const rangeStart = Math.max(2, current - delta);
-            const rangeEnd = Math.min(total - 1, current + delta);
-            if (rangeStart > 2) pages.push('...');
-            for (let i = rangeStart; i <= rangeEnd; i++) pages.push(i);
-            if (rangeEnd < total - 1) pages.push('...');
-            pages.push(total);
-            return pages;
         }
 
         function debounceSearch() {
@@ -1442,11 +1429,15 @@ async function init() {
                     </div>`;
                 }).join('');
                 resultEl.innerHTML = countHtml + listHtml;
-                document.getElementById('relationPagination').innerHTML = totalPages > 1 ? `
-                    <button class="relation-page-btn" ${relationCurrentPage <= 1 ? 'disabled' : ''} onclick="relationGoPage(${relationCurrentPage - 1})">上一页</button>
-                    <span class="relation-page-info">${relationCurrentPage} / ${totalPages}</span>
-                    <button class="relation-page-btn" ${relationCurrentPage >= totalPages ? 'disabled' : ''} onclick="relationGoPage(${relationCurrentPage + 1})">下一页</button>
-                ` : '';
+                const relationPagination = document.getElementById('relationPagination');
+                if (relationPagination) {
+                    UIPagination.render(relationPagination, {
+                        page: relationCurrentPage,
+                        pageSize: relationPageSize,
+                        total: data.total || 0,
+                        onChange: ({ page }) => relationGoPage(page),
+                    });
+                }
             } catch (e) {
                 // 主动取消的请求不提示失败
                 if (e.name === 'AbortError') return;

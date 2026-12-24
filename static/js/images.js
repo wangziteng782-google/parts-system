@@ -920,6 +920,7 @@
         let imgLibCategories = [];      // 分类列表
         let imgLibCurrentCategory = null;
         let imgLibCurrentPage = 1;
+        let imgLibPageSize = 20;
         let imgLibPageTotal = 0;
         let imgLibSearchTimer = null;
 
@@ -1006,7 +1007,7 @@
             grid.innerHTML = '<div style="text-align:center;padding:40px;color:#aaa">加载中...</div>';
 
             try {
-                let url = `/api/image-library/products?page=${imgLibCurrentPage}&page_size=20`;
+                let url = `/api/image-library/products?page=${imgLibCurrentPage}&page_size=${imgLibPageSize}`;
                 if (imgLibCurrentCategory) url += `&category=${encodeURIComponent(imgLibCurrentCategory)}`;
                 const keyword = document.getElementById('imglibSearch').value.trim();
                 if (keyword) url += `&keyword=${encodeURIComponent(keyword)}`;
@@ -1103,40 +1104,23 @@
 
         function renderImgLibPagination(currentPage, total) {
             const el = document.getElementById('imglibPagination');
-            if (imgLibPageTotal <= 1) { el.innerHTML = ''; return; }
-
-            let html = `<button ${currentPage <= 1 ? 'disabled' : ''} onclick="imgLibGoPage(${currentPage - 1})">&#8249;</button>`;
-
-            const pages = [];
-            if (imgLibPageTotal <= 7) {
-                for (let i = 1; i <= imgLibPageTotal; i++) pages.push(i);
-            } else {
-                pages.push(1);
-                if (currentPage > 3) pages.push('...');
-                for (let i = Math.max(2, currentPage - 1); i <= Math.min(imgLibPageTotal - 1, currentPage + 1); i++) {
-                    pages.push(i);
-                }
-                if (currentPage < imgLibPageTotal - 2) pages.push('...');
-                pages.push(imgLibPageTotal);
-            }
-
-            pages.forEach(p => {
-                if (p === '...') {
-                    html += `<span style="padding:0 4px;color:#aaa">...</span>`;
-                } else {
-                    html += `<button class="${p === currentPage ? 'active' : ''}" onclick="imgLibGoPage(${p})">${p}</button>`;
-                }
+            if (!el) return;
+            UIPagination.render(el, {
+                page: currentPage,
+                pageSize: imgLibPageSize,
+                total: total || 0,
+                pageSizes: [20, 50, 100],
+                onChange: ({ page, pageSize, type }) => {
+                    if (type === 'pageSize') {
+                        imgLibPageSize = pageSize;
+                        imgLibCurrentPage = 1;
+                    } else {
+                        imgLibCurrentPage = page;
+                    }
+                    loadImgLibProducts();
+                    document.getElementById('imglibGrid').scrollTop = 0;
+                },
             });
-
-            html += `<button ${currentPage >= imgLibPageTotal ? 'disabled' : ''} onclick="imgLibGoPage(${currentPage + 1})">&#8250;</button>`;
-            html += `<span style="margin-left:8px;font-size:11px;color:#888">共 ${total} 条</span>`;
-            el.innerHTML = html;
-        }
-
-        async function imgLibGoPage(page) {
-            imgLibCurrentPage = page;
-            await loadImgLibProducts();
-            document.getElementById('imglibGrid').scrollTop = 0;
         }
 
         function imglibSearchDebounce() {

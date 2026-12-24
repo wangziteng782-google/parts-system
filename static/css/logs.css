@@ -320,22 +320,11 @@ tbody tr:hover { background: #fafcff; }
 .pagination {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     padding: 16px 22px;
     color: #758197;
     font-size: 13px;
 }
-.pagination select, .pager-controls button {
-    height: 32px;
-    color: #5d6a7f;
-    border: 1px solid #dfe5ed;
-    border-radius: 6px;
-    background: #fff;
-}
-.pagination select { margin: 0 5px; }
-.pager-controls { display: flex; align-items: center; gap: 12px; }
-.pager-controls button { padding: 0 13px; }
-.pager-controls button:disabled { cursor: not-allowed; opacity: .45; }
 
 .drawer-mask {
     position: fixed;

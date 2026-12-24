@@ -442,24 +442,16 @@
         }
         .fullimg-group-add:hover { border-color: var(--accent); color: var(--accent); }
 
-        /* 图片库分页 */
+        /* 图片库分页（统一组件 UIPagination） */
         .imglib-pagination {
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 4px;
             padding: 10px;
             flex-shrink: 0;
             border-top: 1px solid var(--border);
         }
-        .imglib-pagination button {
-            min-width: 28px; height: 28px;
-            border: 1px solid var(--border); border-radius: 4px;
-            background: #fff; font-size: 12px; cursor: pointer;
-            display: flex; align-items: center; justify-content: center;
-        }
-        .imglib-pagination button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-        .imglib-pagination button:disabled { opacity: 0.4; cursor: not-allowed; }
+        .imglib-pagination .ui-pagination { justify-content: center; }
 
         /* ========== 关联产品弹窗（复用 imglib 样式） ========== */
         .relation-modal { width: 560px; max-height: 70vh; }

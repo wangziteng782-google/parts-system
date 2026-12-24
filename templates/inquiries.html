@@ -6,9 +6,10 @@
     <title>询价记录管理</title>
     <link rel="icon" href="/static/img/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/static/img/site-logo.png">
-    <link rel="stylesheet" href="/static/css/logs.css?v=20261223-1">
+    <link rel="stylesheet" href="/static/css/logs.css?v=20261224-1">
     <link rel="stylesheet" href="/static/css/inquiries.css?v=20260811-1">
     <link rel="stylesheet" href="/static/css/ui-toast.css?v=20261223-1">
+    <link rel="stylesheet" href="/static/css/ui-pagination.css?v=20261224-2">
 </head>
 <body>
     <main class="log-page inquiry-page">
@@ -72,26 +73,12 @@
                 </div>
             </div>
 
-            <footer class="pagination">
-                <div>
-                    每页
-                    <select id="inquiryPageSize">
-                        <option value="10">10</option>
-                        <option value="20" selected>20</option>
-                        <option value="50">50</option>
-                    </select>
-                    条
-                </div>
-                <div class="pager-controls">
-                    <button id="inquiryPrev" type="button">上一页</button>
-                    <span id="inquiryPageInfo">第 1 / 1 页</span>
-                    <button id="inquiryNext" type="button">下一页</button>
-                </div>
-            </footer>
+            <footer class="pagination" id="inquiryPagination"></footer>
         </section>
     </main>
 
     <script src="/static/js/ui-toast.js?v=20261223-1"></script>
-    <script src="/static/js/inquiries.js?v=20261204-1"></script>
+    <script src="/static/js/ui-pagination.js?v=20261224-3"></script>
+    <script src="/static/js/inquiries.js?v=20261224-2"></script>
 </body>
 </html>

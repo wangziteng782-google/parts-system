@@ -6,10 +6,7 @@
         body: document.getElementById('inquiryTableBody'),
         tableState: document.getElementById('inquiryTableState'),
         total: document.getElementById('inquiryTotal'),
-        pageSize: document.getElementById('inquiryPageSize'),
-        pageInfo: document.getElementById('inquiryPageInfo'),
-        prev: document.getElementById('inquiryPrev'),
-        next: document.getElementById('inquiryNext'),
+        pagination: document.getElementById('inquiryPagination'),
         toast: document.getElementById('inquiryToast'),
     };
 
@@ -150,26 +147,44 @@
         return response.json();
     }
 
+    let loadSeq = 0;
+
     async function loadInquiries() {
-        if (state.loading) return;
+        const seq = ++loadSeq;
         state.loading = true;
         setState('正在加载询价记录...');
         try {
             const data = await requestJson(`/api/inquiries?${queryParams()}`);
+            // 连续翻页/切每页条数时只认最后一次请求，避免旧响应覆盖新页码
+            if (seq !== loadSeq) return;
             state.page = data.page;
             state.pages = data.pages;
             renderRows(data.items || []);
             renderStats(data.stats || {});
             el.total.textContent = data.total || 0;
-            el.pageInfo.textContent = `第 ${data.page} / ${data.pages} 页`;
-            el.prev.disabled = data.page <= 1;
-            el.next.disabled = data.page >= data.pages;
+            UIPagination.render(el.pagination, {
+                page: data.page,
+                pageSize: state.pageSize,
+                total: data.total || 0,
+                pageSizes: [10, 20, 50],
+                hideOnSinglePage: false,
+                onChange: ({ page, pageSize, type }) => {
+                    if (type === 'pageSize') {
+                        state.pageSize = pageSize;
+                        state.page = 1;
+                    } else {
+                        state.page = page;
+                    }
+                    loadInquiries();
+                },
+            });
         } catch (error) {
+            if (seq !== loadSeq) return;
             el.body.innerHTML = '';
             setState(error.message || '询价记录加载失败', '!');
             showToast(error.message || '询价记录加载失败', 'error');
         } finally {
-            state.loading = false;
+            if (seq === loadSeq) state.loading = false;
         }
     }
 
@@ -231,23 +246,6 @@
         loadInquiries();
     });
     document.getElementById('inquiryRefresh').addEventListener('click', loadInquiries);
-    el.pageSize.addEventListener('change', () => {
-        state.pageSize = Number(el.pageSize.value) || 20;
-        state.page = 1;
-        loadInquiries();
-    });
-    el.prev.addEventListener('click', () => {
-        if (state.page > 1) {
-            state.page -= 1;
-            loadInquiries();
-        }
-    });
-    el.next.addEventListener('click', () => {
-        if (state.page < state.pages) {
-            state.page += 1;
-            loadInquiries();
-        }
-    });
     el.body.addEventListener('click', event => {
         const button = event.target.closest('button[data-action]');
         if (!button) return;

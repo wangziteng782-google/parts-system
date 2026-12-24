@@ -193,11 +193,7 @@ body.sales-list-view .goods-list-wrap { display: block; }
 .sales-detail-button { min-width: 58px; height: 32px; color: var(--sales-blue); border: 1px solid #cfe0ff; border-radius: 6px; background: var(--sales-blue-soft); font-weight: 700; }
 .sales-detail-button:hover { color: #fff; border-color: var(--sales-blue); background: var(--sales-blue); }
 
-.sales-pagination { display: flex; min-height: 58px; align-items: flex-end; justify-content: flex-end; gap: 7px; color: var(--sales-muted); font-size: 13px; }
-.sales-pagination button { min-width: 33px; height: 33px; padding: 0 9px; color: #657287; border: 1px solid var(--sales-border); border-radius: 7px; background: #fff; }
-.sales-pagination button:hover:not(:disabled), .sales-pagination button.active { color: #fff; border-color: var(--sales-blue); background: var(--sales-blue); }
-.sales-pagination button:disabled { color: #c1c8d2; cursor: not-allowed; }
-.sales-pagination span { margin-right: 5px; }
+.sales-pagination { display: flex; min-height: 58px; align-items: center; justify-content: flex-end; padding: 12px 0; }
 
 .sales-footer { padding: 25px 0; color: #8490a3; border-top: 1px solid #e3e9f1; background: #eef3f9; font-size: 12px; }
 .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 22px; }

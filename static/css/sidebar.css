@@ -327,55 +327,14 @@
         }
         .duplicate-mark.marked:hover { background: #bbf7d0; border-color: #4ade80; }
 
-        /* ========== 分页 ========== */
+        /* ========== 分页（统一组件 UIPagination，样式见 ui-pagination.css） ========== */
         .pagination {
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 4px;
-            padding: 10px 12px;
+            padding: 12px;
             border-top: 1px solid var(--sidebar-border);
-            flex-wrap: wrap;
             background: var(--sidebar-bg);
         }
 
-        .pagination button {
-            min-width: 30px;
-            height: 30px;
-            border: 1px solid var(--border);
-            border-radius: 5px;
-            background: #fff;
-            color: var(--text);
-            font-size: 12px;
-            cursor: pointer;
-            transition: all 0.12s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 0 6px;
-        }
-
-        .pagination button:hover:not(.active):not(:disabled) {
-            background: var(--sidebar-hover);
-            border-color: var(--accent);
-            color: var(--accent);
-        }
-
-        .pagination button.active {
-            background: var(--accent);
-            color: #fff;
-            border-color: var(--accent);
-            font-weight: 600;
-        }
-
-        .pagination button:disabled { opacity: 0.4; cursor: not-allowed; }
-
-        .pagination .dots {
-            min-width: 24px;
-            height: 30px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: var(--sidebar-text-light);
-            font-size: 12px;
-        }
+        .pagination .ui-pagination { justify-content: center; gap: 2px; }

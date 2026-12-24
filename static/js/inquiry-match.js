@@ -5,6 +5,7 @@ const imState = {
     recordPage: 1,
     recordPageSize: 30,
     recordPages: 1,
+    recordTotal: 0,
     status: 'all',
     keyword: '',
     selectedMissionId: null,
@@ -66,13 +67,12 @@ async function loadRecords() {
         imState.records = data.items;
         imState.recordPages = data.pages;
         imState.recordPage = data.page;
+        imState.recordTotal = Number(data.total) || 0;
         document.getElementById('statAll').textContent = data.stats.all;
         document.getElementById('statPending').textContent = data.stats.pending;
         document.getElementById('statMatched').textContent = data.stats.matched;
         document.getElementById('statSkipped').textContent = data.stats.skipped || 0;
         document.getElementById('recordCount').textContent = data.stats.all + ' 条';
-        document.getElementById('recordPageInfo').textContent =
-            `第 ${data.page} / ${data.pages} 页，共 ${data.total} 条`;
         renderRecords();
         renderPager();
         if (imState.batchMode) loadBatchPreview();
@@ -81,39 +81,24 @@ async function loadRecords() {
     }
 }
 
-// 页码只渲染首尾和当前页附近，237 页也不会拉出一长条
+// 统一分页组件：样式与结构见 ui-pagination.js / ui-pagination.css
 function renderPager() {
     const wrap = document.getElementById('recordPager');
-    const pages = imState.recordPages;
-    const current = imState.recordPage;
-    if (!pages || pages <= 1) {
-        wrap.innerHTML = '';
-        return;
-    }
-    const numbers = Array.from(new Set([1, pages, current - 1, current, current + 1]))
-        .filter(num => num >= 1 && num <= pages)
-        .sort((a, b) => a - b);
-    const cells = [];
-    numbers.forEach((num, index) => {
-        if (index && num - numbers[index - 1] > 1) {
-            cells.push('<span class="im-pager-gap">…</span>');
-        }
-        cells.push(`<button type="button" class="im-pager-num ${num === current ? 'active' : ''}"
-                           data-page="${num}">${num}</button>`);
-    });
-    wrap.innerHTML = `
-        <button type="button" class="im-pager-arrow" data-page="${current - 1}"
-                ${current <= 1 ? 'disabled' : ''}>&#8249;</button>
-        ${cells.join('')}
-        <button type="button" class="im-pager-arrow" data-page="${current + 1}"
-                ${current >= pages ? 'disabled' : ''}>&#8250;</button>`;
-    wrap.querySelectorAll('[data-page]').forEach(button => {
-        button.onclick = () => {
-            const page = Number(button.dataset.page);
-            if (!page || page === imState.recordPage) return;
-            imState.recordPage = page;
+    if (!wrap) return;
+    UIPagination.render(wrap, {
+        page: imState.recordPage,
+        pageSize: imState.recordPageSize,
+        total: imState.recordTotal,
+        pageSizes: [20, 30, 50, 100],
+        onChange: ({ page, pageSize, type }) => {
+            if (type === 'pageSize') {
+                imState.recordPageSize = pageSize;
+                imState.recordPage = 1;
+            } else {
+                imState.recordPage = page;
+            }
             loadRecords();
-        };
+        },
     });
 }
 
