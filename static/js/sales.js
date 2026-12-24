@@ -686,10 +686,11 @@ function buildSalesVariantPool(item, quotes) {
         const key = String(combo.variant_group_id || '');
         if (!key || seen.has(key)) continue;
         seen.add(key);
+        // 停产组合不在销售端展示，避免选中后带出价格或用于询价
+        if (combo.is_discontinued) continue;
         pool.push({
             variant_group_id: key,
             specification: combo.specification || '',
-            is_discontinued: Boolean(combo.is_discontinued),
             quote: quoteByGroup.get(key) || null,
         });
     }
@@ -698,10 +699,10 @@ function buildSalesVariantPool(item, quotes) {
         const key = String(quote.variant_group_id || '');
         if (!key || seen.has(key)) continue;
         seen.add(key);
+        if (quote.is_discontinued) continue;
         pool.push({
             variant_group_id: key,
             specification: quote.specification || '',
-            is_discontinued: false,
             quote,
         });
     }
