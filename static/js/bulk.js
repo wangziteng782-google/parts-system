@@ -163,7 +163,7 @@
 
   function renderRow(item, index) {
     const unmatched = item.status === 'none' || item.status === 'invalid';
-    let html = '<tr>'
+    let html = '<tr class="result-row' + (unmatched ? ' is-unmatched' : '') + '">'
       + '<td class="check-col">' + renderRowCheck(item, index) + '</td>'
       + '<td>' + item.row_index + '</td>'
       + '<td class="goods-cell-wrap">' + renderGoodsCell(item, index) + '</td>'
@@ -172,10 +172,10 @@
       + '<td class="action-cell">' + renderActionCell(item, index) + '</td>'
       + '</tr>';
     if (unmatched) {
-      html += '<tr class="row-warning"><td colspan="6">'
+      html += '<tr class="row-warning"><td colspan="6"><div class="row-warning-box">'
         + '<span class="row-warning-text">该型号没有匹配到商品，请确认型号是否正确</span>'
         + '<button type="button" class="btn-fix-model" data-edit-model="' + index + '">修改型号</button>'
-        + '</td></tr>';
+        + '</div></td></tr>';
     }
     return html;
   }
