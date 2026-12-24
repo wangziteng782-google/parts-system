@@ -6,7 +6,7 @@
     <title>{% if view_mode|default('internal') == 'internal' %}销售商品查询{% else %}易梯 - 电梯配件{% endif %}</title>
     <link rel="icon" href="/static/img/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/static/img/site-logo.png">
-    <link rel="stylesheet" href="/static/css/sales.css?v=20261223-5">
+    <link rel="stylesheet" href="/static/css/sales.css?v=20261223-6">
     <link rel="stylesheet" href="/static/css/ui-toast.css?v=20261223-1">
     {% if view_mode|default('internal') != 'internal' %}
     <link rel="stylesheet" href="/static/css/portal-contact.css?v=20261130-2">
@@ -135,7 +135,7 @@
 
     <footer class="sales-footer">
         <div class="sales-shell footer-inner">
-            <div class="footer-brand"><img src="/static/img/favicon.ico" alt="易梯图标"><span>易梯配件库</span></div>
+            <div class="footer-brand"><img src="/static/img/favicon.ico" alt="易梯图标"><span>易梯产品库</span></div>
             <span>© 2026 易梯科技</span>
         </div>
     </footer>
@@ -162,7 +162,7 @@
                     <h2 id="salesDetailTitle">配件商品详情</h2>
                     <span class="sales-detail-crumb-sep">/</span>
                     <span class="sales-detail-crumb-current" id="salesDetailCrumbName"></span>
-                    <span class="source-badges" id="salesDetailSource"><span class="source-badge parts">来自配件库</span></span>
+                    <span class="source-badges" id="salesDetailSource"><span class="source-badge parts">来自产品库</span></span>
                 </div>
                 <button type="button" class="sales-detail-close" onclick="closeSalesProductDetail()" aria-label="关闭详情">×</button>
             </header>
@@ -348,7 +348,7 @@
             <div class="sales-feedback-product">
                 <div>
                     <strong id="salesFeedbackProductName"></strong>
-                    <span id="salesFeedbackSource" class="source-badge parts">来自配件库</span>
+                    <span id="salesFeedbackSource" class="source-badge parts">来自产品库</span>
                 </div>
                 <p id="salesFeedbackProductModel"></p>
             </div>
@@ -730,7 +730,7 @@
 
     <script>window.__OA_TEST_TOKEN__ = "{{ oa_test_token }}";</script>
     <script src="/static/js/ui-toast.js?v=20261223-1"></script>
-    <script src="/static/js/sales.js?v=20261222-1"></script>
+    <script src="/static/js/sales.js?v=20261224-2"></script>
     {% if view_mode|default('internal') == 'internal' %}
     <script src="/static/js/sales-inquiry.js?v=20261223-3"></script>
     <script src="/static/js/sales-order.js?v=20261224-3"></script>

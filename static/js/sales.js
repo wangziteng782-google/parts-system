@@ -267,7 +267,7 @@ function renderSalesCard(item, index) {
     const image = escapeSalesHtml(safeSalesImage(item.image));
     const isSubstitute = item.record_source_label === '替代品';
     const source = item.record_source === 'inquiry' ? 'inquiry' : 'parts';
-    const sourceLabel = source === 'inquiry' ? '来自询价记录' : '来自配件库';
+    const sourceLabel = source === 'inquiry' ? '来自询价记录' : '来自产品库';
     const badges = `<span class="source-badge ${source}">${sourceLabel}</span>${isSubstitute ? '<span class="source-badge substitute">替代品</span>' : ''}`;
     const isDiscontinued = isSalesItemDiscontinued(item);
     const isPending = isPricePending(item);
@@ -318,7 +318,7 @@ function renderSalesListRow(item, index) {
     const image = escapeSalesHtml(safeSalesImage(item.image));
     const isSubstitute = item.record_source_label === '替代品';
     const source = item.record_source === 'inquiry' ? 'inquiry' : 'parts';
-    const sourceLabel = source === 'inquiry' ? '来自询价记录' : '来自配件库';
+    const sourceLabel = source === 'inquiry' ? '来自询价记录' : '来自产品库';
     const badges = `<span class="source-badge ${source}">${sourceLabel}</span>${isSubstitute ? '<span class="source-badge substitute">替代品</span>' : ''}`;
     const isDiscontinued = isSalesItemDiscontinued(item);
     const isPending = isPricePending(item);
@@ -821,13 +821,13 @@ function applySalesSpecSelection(forcedEntry = null) {
     if (usable) {
         setSalesDetailPrices(quote.no_tax_price, quote.special_invoice_price, quote.general_invoice_price, true);
         if (!activeSalesSelectedPriceType) pickDefaultSalesPriceType();
-        renderSalesDetailInfo(activeSalesDetailItem, 'parts', '来自配件库', quote);
+        renderSalesDetailInfo(activeSalesDetailItem, 'parts', '来自产品库', quote);
     } else if (complete) {
         // 没报价就把价格清空、取消默认选中，别留着上一个组合的数字或选中框
         setSalesDetailPrices('', '', '', true);
         activeSalesSelectedPriceType = '';
         syncSalesPriceSelection();
-        renderSalesDetailInfo(activeSalesDetailItem, 'parts', '来自配件库');
+        renderSalesDetailInfo(activeSalesDetailItem, 'parts', '来自产品库');
     }
     syncSalesDetailInquiryButton();
 }
@@ -1127,7 +1127,7 @@ async function loadSalesPartVariantQuotes(partId, item) {
             activeSalesSpecState = 'incomplete';
             salesEls.detailPartsPriceContent.innerHTML = renderSalesVariantPrices(activeSalesVariantPool);
             setSalesDetailPrices('', '', '', true);
-            renderSalesDetailInfo(activeSalesDetailItem, 'parts', '来自配件库');
+            renderSalesDetailInfo(activeSalesDetailItem, 'parts', '来自产品库');
             syncSalesDetailInquiryButton();
             return;
         }
@@ -1156,7 +1156,7 @@ function openSalesProductDetail(index) {
     if (!item) return;
     const isSubstitute = item.record_source_label === '替代品';
     const source = item.record_source === 'inquiry' ? 'inquiry' : 'parts';
-    const sourceLabel = source === 'inquiry' ? '来自询价记录' : '来自配件库';
+    const sourceLabel = source === 'inquiry' ? '来自询价记录' : '来自产品库';
     activeSalesDetailItem = item;
     const detailModal = document.getElementById('salesDetailModal');
     detailModal.classList.toggle('inquiry-detail', source === 'inquiry');
@@ -1276,7 +1276,7 @@ function openSalesFeedback() {
     salesEls.feedbackDescriptionCount.textContent = '0';
     salesEls.feedbackProductName.textContent = salesText(item.product_name, '未命名商品');
     salesEls.feedbackProductModel.textContent = `型号：${salesText(item.model, '暂无型号')}`;
-    salesEls.feedbackSource.textContent = source === 'inquiry' ? '来自询价记录' : '来自配件库';
+    salesEls.feedbackSource.textContent = source === 'inquiry' ? '来自询价记录' : '来自产品库';
     salesEls.feedbackSource.className = `source-badge ${source}`;
     salesEls.feedbackOverlay.classList.add('show');
     salesEls.feedbackOverlay.setAttribute('aria-hidden', 'false');

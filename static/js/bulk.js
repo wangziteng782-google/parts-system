@@ -190,7 +190,7 @@
   function sourceBadge(candidate) {
     const isSubstitute = candidate.record_source_label === '替代品';
     return '<span class="source-badge ' + (isSubstitute ? 'substitute' : 'parts') + '">'
-      + (isSubstitute ? '替代品' : '产品库') + '</span>';
+      + (isSubstitute ? '替代品' : '来自产品库') + '</span>';
   }
 
   /* ========== 编辑型号：改完重新匹配该行 ========== */

@@ -68,14 +68,14 @@ button { cursor: pointer; }
 .sales-search { position: relative; display: flex; flex: 1; max-width: 650px; height: 44px; }
 .sales-search input {
     width: 100%; height: 44px; padding: 0 126px 0 16px;
-    color: var(--sales-text); border: 2px solid var(--sales-blue); border-radius: 9px;
+    color: var(--sales-text); border: 2px solid var(--sales-blue); border-radius: 5px;
     background: #fff; outline: none; transition: box-shadow .18s;
 }
 .sales-search input:focus { box-shadow: 0 0 0 4px rgba(57,120,246,.12); }
 .sales-search input::placeholder { color: #a1aabb; }
 .sales-search button {
     position: absolute; top: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 7px;
-    width: 112px; height: 44px; color: #fff; border: 0; border-radius: 0 8px 8px 0;
+    width: 112px; height: 44px; color: #fff; border: 0; border-radius: 0 4px 4px 0;
     background: var(--sales-blue); font-weight: 700; transition: background .18s;
 }
 .sales-search button:hover { background: var(--sales-blue-dark); }
@@ -84,7 +84,7 @@ button { cursor: pointer; }
 .sales-bulk-button {
     display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center;
     height: 44px; padding: 0 22px; color: var(--sales-blue);
-    border: 2px solid var(--sales-blue); border-radius: 9px; background: #fff;
+    border: 2px solid var(--sales-blue); border-radius: 5px; background: #fff;
     font-size: 14px; font-weight: 700; letter-spacing: .4px;
     white-space: nowrap; text-decoration: none;
     transition: background .18s, color .18s, border-color .18s, box-shadow .18s;

@@ -569,7 +569,7 @@ def _build_parts_item(row: dict, prices: dict, detail_columns: list[str],
         "has_nonzero_price": bool(row.get("has_nonzero_price")),
         "expire_date": row.get("expire_date"),
         "record_source": "parts",
-        "record_source_label": "来自配件库",
+        "record_source_label": "来自产品库",
     }
 
 
@@ -732,7 +732,7 @@ def _fetch_parts_products(keyword: str, sort: str, limit: int, with_total: bool 
                 model = _strip_space((item.get("model") or "").lower())
                 direct = any(tok in name or tok in model for tok in tokens)
                 if (not direct
-                        and item.get("record_source_label") == "来自配件库"):
+                        and item.get("record_source_label") == "来自产品库"):
                     item["record_source_label"] = "替代品"
 
         # 查询关联产品并作为独立 item 追加（双向关系）
