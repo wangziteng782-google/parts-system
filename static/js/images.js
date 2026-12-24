@@ -649,6 +649,8 @@
             img.style.transform = (scale === 1 && !modalRotation) ? ''
                 : `translate(${x}px, ${y}px) scale(${scale}) rotate(${modalRotation}deg)`;
             img.style.cursor = scale > 1 ? 'grab' : 'zoom-in';
+            const value = document.getElementById('modalImageZoomValue');
+            if (value) value.textContent = `${Math.round(scale * 100)}%`;
         }
 
         function resetModalZoom() {
@@ -664,6 +666,10 @@
                 ? { scale: 1, x: 0, y: 0 }
                 : { scale, x: modalZoom.x, y: modalZoom.y };
             applyModalTransform();
+        }
+
+        function zoomImageModal(direction) {
+            setModalScale(modalZoom.scale * (direction > 0 ? 1.25 : 0.8));
         }
 
         function bindModalZoom() {
@@ -719,7 +725,7 @@
         }
 
         function rotateImageModal() {
-            modalRotation = (modalRotation + 90) % 360;
+            modalRotation += 90;
             applyModalTransform();
         }
 
@@ -729,6 +735,8 @@
             modalRotation = 0;
             modalZoom = { scale: 1, x: 0, y: 0 };
             img.removeAttribute('style');
+            const value = document.getElementById('modalImageZoomValue');
+            if (value) value.textContent = '100%';
             document.getElementById('imageModal').classList.remove('show');
             document.removeEventListener('keydown', handleEscapeKey);
         }

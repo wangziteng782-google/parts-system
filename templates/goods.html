@@ -8,7 +8,7 @@
     <link rel="apple-touch-icon" href="/static/img/site-logo.png">
     <link rel="stylesheet" href="/static/css/base.css?v=20261223-1">
 <link rel="stylesheet" href="/static/css/sidebar.css?v=20261212-4">
-<link rel="stylesheet" href="/static/css/product-detail.css?v=20261204-1">
+<link rel="stylesheet" href="/static/css/product-detail.css?v=20261224-2">
 <link rel="stylesheet" href="/static/css/dialogs.css?v=20261212-2">
 <link rel="stylesheet" href="/static/css/goods.css?v=20261212-51">
 <link rel="stylesheet" href="/static/css/ui-toast.css?v=20261223-1">
@@ -52,7 +52,13 @@
 
     <div class="modal-overlay" id="imageModal" onclick="closeModal()">
         <button class="imglib-modal-rotate" onclick="event.stopPropagation(); rotateImageModal()">&#8635; 旋转 90°</button>
+        <button class="imglib-modal-close" onclick="event.stopPropagation(); closeModal()">&#10005;</button>
         <img id="modalImage" src="" alt="大图预览">
+        <div class="modal-zoom-bar" onclick="event.stopPropagation()">
+            <button type="button" onclick="zoomImageModal(-1)" aria-label="缩小">−</button>
+            <span class="modal-zoom-value" id="modalImageZoomValue">100%</span>
+            <button type="button" onclick="zoomImageModal(1)" aria-label="放大">+</button>
+        </div>
     </div>
     <input type="file" id="localImageInput" accept="image/*" multiple hidden onchange="uploadLocalImages(this.files)">
     <input type="file" id="createLocalImageInput" accept="image/jpeg,image/png,image/gif,image/webp,image/bmp" multiple hidden onchange="stageCreateLocalImages(this.files)">
@@ -129,7 +135,7 @@
 <script src="/static/js/products.js?v=20261212-6"></script>
 <script src="/static/js/product-copy.js?v=20260819-1"></script>
 <script src="/static/js/variants.js?v=20261212-16"></script>
-<script src="/static/js/images.js?v=20261212-14"></script>
+<script src="/static/js/images.js?v=20261224-3"></script>
 <script src="/static/js/goods.js?v=20261223-1"></script>
 </body>
 </html>

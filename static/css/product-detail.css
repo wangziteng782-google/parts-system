@@ -934,10 +934,48 @@
         .modal-overlay.show { display: flex; }
 
         .modal-overlay img {
-            max-width: 90vw;
+            max-width: 92vw;
             max-height: 90vh;
             border-radius: 8px;
             box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+            object-fit: contain;
+            transform-origin: center center;
+            transition: transform .16s ease;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        .modal-zoom-bar {
+            position: fixed;
+            right: 24px;
+            bottom: 24px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            z-index: 2;
+            cursor: default;
+        }
+
+        .modal-zoom-bar button {
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            color: #fff;
+            border: 0;
+            border-radius: 50%;
+            background: rgba(37,48,71,.85);
+            font-size: 17px;
+            line-height: 1;
+            cursor: pointer;
+        }
+
+        .modal-zoom-bar button:hover { background: #3978f6; }
+
+        .modal-zoom-value {
+            min-width: 46px;
+            color: #fff;
+            font-size: 12px;
+            text-align: center;
         }
 
         .loading {

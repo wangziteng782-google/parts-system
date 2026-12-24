@@ -1381,6 +1381,7 @@ function setSalesView(view) {
 let salesImageGallery = { images: [], index: 0 };
 // 大图预览缩放状态：scale=1 时不拖拽，位移只在放大后生效
 let salesImageZoom = { scale: 1, x: 0, y: 0 };
+let salesImageRotation = 0;
 let salesImageDrag = null;
 const SALES_IMAGE_MAX_SCALE = 4;
 
@@ -1388,7 +1389,9 @@ function _applySalesImageZoom() {
     const img = salesEls.previewImage;
     if (!img) return;
     const { scale, x, y } = salesImageZoom;
-    img.style.transform = scale === 1 ? '' : `translate(${x}px, ${y}px) scale(${scale})`;
+    img.style.transform = (scale === 1 && !salesImageRotation)
+        ? ''
+        : `translate(${x}px, ${y}px) scale(${scale}) rotate(${salesImageRotation}deg)`;
     img.classList.toggle('is-zoomed', scale > 1);
     const value = document.getElementById('salesImageZoomValue');
     if (value) value.textContent = `${Math.round(scale * 100)}%`;
@@ -1413,6 +1416,11 @@ function zoomSalesImage(direction) {
     _setSalesImageScale(salesImageZoom.scale * (direction > 0 ? 1.25 : 0.8));
 }
 
+function rotateSalesImage() {
+    salesImageRotation += 90;
+    _applySalesImageZoom();
+}
+
 function toggleSalesImageZoom() {
     if (salesImageZoom.scale > 1) resetSalesImageZoom();
     else _setSalesImageScale(2);
@@ -1422,6 +1430,7 @@ function openSalesImagePreview(imageUrl, startIndex = 0) {
     const images = Array.isArray(imageUrl) ? imageUrl : [imageUrl];
     const index = Number.isInteger(startIndex) && startIndex >= 0 && startIndex < images.length ? startIndex : 0;
     salesImageGallery = { images, index };
+    salesImageRotation = 0;
     _renderSalesImageGallery();
     salesEls.imageOverlay.classList.add('show');
     document.body.style.overflow = 'hidden';
@@ -1430,7 +1439,8 @@ function openSalesImagePreview(imageUrl, startIndex = 0) {
 function _renderSalesImageGallery() {
     const { images, index } = salesImageGallery;
     salesEls.previewImage.src = safeSalesImage(images[index]);
-    // 切图后回到原始比例，不要带着上一张的缩放
+    // 切图后回到原始比例和角度，不要带着上一张的缩放
+    salesImageRotation = 0;
     resetSalesImageZoom();
     const counter = salesEls.imageCounter;
     if (counter) counter.textContent = images.length > 1 ? `${index + 1} / ${images.length}` : '';
@@ -1458,6 +1468,7 @@ function closeSalesImagePreview() {
     salesEls.imageOverlay.classList.remove('show');
     salesEls.previewImage.src = '';
     salesImageGallery = { images: [], index: 0 };
+    salesImageRotation = 0;
     resetSalesImageZoom();
     document.body.style.overflow = '';
 }

@@ -6,7 +6,7 @@
     <title>{% if view_mode|default('internal') == 'internal' %}销售商品查询{% else %}易梯 - 电梯配件{% endif %}</title>
     <link rel="icon" href="/static/img/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/static/img/site-logo.png">
-    <link rel="stylesheet" href="/static/css/sales.css?v=20261223-6">
+    <link rel="stylesheet" href="/static/css/sales.css?v=20261224-3">
     <link rel="stylesheet" href="/static/css/ui-toast.css?v=20261223-1">
     {% if view_mode|default('internal') != 'internal' %}
     <link rel="stylesheet" href="/static/css/portal-contact.css?v=20261130-2">
@@ -143,6 +143,9 @@
     <div class="sales-image-overlay" id="salesImageOverlay">
         <div class="sales-image-modal" role="dialog" aria-modal="true" aria-label="商品图片大图预览">
             <button class="image-preview-close" type="button" onclick="closeSalesImagePreview()" aria-label="关闭">×</button>
+            <button class="image-preview-rotate" type="button" onclick="rotateSalesImage()" title="顺时针旋转90度">
+                <span aria-hidden="true">&#8635;</span> 旋转 90°
+            </button>
             <button class="gallery-nav gallery-prev" id="salesGalleryPrev" type="button" onclick="salesImageGalleryPrev()" aria-label="上一张">‹</button>
             <img id="salesPreviewImage" src="" alt="商品图片大图" onerror="this.src='/static/img/site-logo.png';this.onerror=null">
             <button class="gallery-nav gallery-next" id="salesGalleryNext" type="button" onclick="salesImageGalleryNext()" aria-label="下一张">›</button>
@@ -730,7 +733,7 @@
 
     <script>window.__OA_TEST_TOKEN__ = "{{ oa_test_token }}";</script>
     <script src="/static/js/ui-toast.js?v=20261223-1"></script>
-    <script src="/static/js/sales.js?v=20261224-4"></script>
+    <script src="/static/js/sales.js?v=20261224-7"></script>
     {% if view_mode|default('internal') == 'internal' %}
     <script src="/static/js/sales-inquiry.js?v=20261223-3"></script>
     <script src="/static/js/sales-order.js?v=20261224-3"></script>
