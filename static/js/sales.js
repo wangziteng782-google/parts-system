@@ -1206,11 +1206,11 @@ function openSalesProductDetail(index) {
     detailImage.src = safeSalesImage(item.image);
     const images = (item.images && item.images.length) ? item.images : [item.image || '/static/img/site-logo.png'];
     renderSalesDetailThumbs(images);
-    detailImage.onclick = () => openSalesImagePreview(images);
+    detailImage.onclick = () => openSalesImagePreview(images, activeSalesDetailImageIndex);
     detailImage.style.cursor = 'zoom-in';
     const legacyImage = document.getElementById('salesDetailImageLegacy');
     if (legacyImage) {
-        legacyImage.onclick = () => openSalesImagePreview(images);
+        legacyImage.onclick = () => openSalesImagePreview(images, activeSalesDetailImageIndex);
         legacyImage.style.cursor = 'zoom-in';
     }
     const orderGoodsId = Number(item.order_goods_id);
@@ -1417,9 +1417,10 @@ function toggleSalesImageZoom() {
     else _setSalesImageScale(2);
 }
 
-function openSalesImagePreview(imageUrl) {
+function openSalesImagePreview(imageUrl, startIndex = 0) {
     const images = Array.isArray(imageUrl) ? imageUrl : [imageUrl];
-    salesImageGallery = { images, index: 0 };
+    const index = Number.isInteger(startIndex) && startIndex >= 0 && startIndex < images.length ? startIndex : 0;
+    salesImageGallery = { images, index };
     _renderSalesImageGallery();
     salesEls.imageOverlay.classList.add('show');
     document.body.style.overflow = 'hidden';
