@@ -20,7 +20,7 @@
     showView('entry');
     switchTab(tab);
   }
-  // 页签切换：BOM 上传与手动输入目前只展示界面，功能暂未开放
+  // 页签切换：三种录入方式共用第二步之后的型号匹配流程
   function switchTab(tab) {
     document.querySelectorAll('.tab').forEach(btn => {
       const active = btn.dataset.tab === tab;
@@ -36,13 +36,7 @@
     btn.addEventListener('click', () => goEntry(btn.dataset.entry));
   });
   document.querySelectorAll('.tab').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const tab = btn.dataset.tab;
-      if (tab !== 'paste') {
-        showToast('该录入方式暂未开放，请使用复制粘贴导入', 'error');
-      }
-      switchTab(tab);
-    });
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
   document.getElementById('crumbBulk').addEventListener('click', () => showView('method'));
 
@@ -60,6 +54,22 @@
   // 正在编辑型号的行索引，-1 表示没有
   let editingIndex = -1;
   let modelSearchTimer = null;
+
+  // 按商品 ID 取规格报价：同一商品只请求一次，并发请求复用
+  async function fetchVariantQuotes(productId) {
+    if (!quoteCache.has(productId)) {
+      let pending = quoteRequests.get(productId);
+      if (!pending) {
+        pending = fetch('/api/sales/parts/' + productId + '/variant-quotes').then(response => {
+          if (!response.ok) throw new Error('规格报价查询失败');
+          return response.json();
+        }).finally(() => quoteRequests.delete(productId));
+        quoteRequests.set(productId, pending);
+      }
+      quoteCache.set(productId, await pending);
+    }
+    return quoteCache.get(productId);
+  }
 
   function updateLineCount() {
     const value = pasteInput.value;
@@ -82,15 +92,21 @@
     return BulkParse.parseRows(pasteInput.value);
   }
 
-  matchBtn.addEventListener('click', async () => {
-    if (matchBtn.disabled) return;
-    const rows = parsePasteRows();
+  // 粘贴 / 上传 BOM / 手动输入统一走这里：提交型号查询并切到结果视图
+  async function submitBulkRows(rows, button, busyText) {
     if (!rows.length) {
       showToast('请先输入询价信息', 'error');
       return;
     }
-    matchBtn.disabled = true;
-    matchBtn.textContent = '查询中...';
+    if (rows.length > MAX_LINES) {
+      showToast('单次最多支持 ' + MAX_LINES + ' 行', 'error');
+      return;
+    }
+    const originalText = button ? button.textContent : '';
+    if (button) {
+      button.disabled = true;
+      if (busyText) button.textContent = busyText;
+    }
     try {
       const response = await fetch('/api/sales/bulk/match', {
         method: 'POST',
@@ -106,9 +122,633 @@
     } catch (err) {
       showToast(err.message || '型号查询失败', 'error');
     } finally {
-      matchBtn.textContent = '匹配商品';
-      updateLineCount();
+      if (button) {
+        button.disabled = false;
+        if (busyText) button.textContent = originalText;
+      }
     }
+  }
+
+  matchBtn.addEventListener('click', async () => {
+    if (matchBtn.disabled) return;
+    const rows = parsePasteRows();
+    await submitBulkRows(rows, matchBtn, '查询中...');
+    updateLineCount();
+  });
+
+  /* ========== 上传 BOM 文件 ========== */
+  // 文件校验与解析交给后端 util.bulk_bom，这里只负责上传和复用第一种的型号匹配流程
+  const dropzone = document.getElementById('dropzone');
+  const uploadBtn = document.getElementById('uploadBtn');
+  const uploadBtnText = document.getElementById('uploadBtnText');
+  const fileInput = document.getElementById('fileInput');
+  const uploadedFile = document.getElementById('uploadedFile');
+  const uploadedName = document.getElementById('uploadedName');
+  const clearFileBtn = document.getElementById('clearFileBtn');
+  const tplLink = document.getElementById('tplLink');
+  let bomSubmitting = false;
+
+  function updateUploadBtnState() {
+    if (uploadBtn) uploadBtn.disabled = bomSubmitting;
+    if (uploadBtnText) uploadBtnText.textContent = bomSubmitting ? '识别中...' : '点击上传';
+  }
+
+  function setBomFileDisplay(name) {
+    if (uploadedName) uploadedName.textContent = name || '';
+    if (uploadedFile) uploadedFile.hidden = !name;
+  }
+
+  function resetBomFile() {
+    if (fileInput) fileInput.value = '';
+    setBomFileDisplay('');
+    updateUploadBtnState();
+  }
+
+  // 解析结果复用第一种的 BulkParse；上传 BOM 会跳过前置标题/表头并按型号列取值
+  function parseBomLines(lines) {
+    const text = (lines || []).join('\n').replace(/^\uFEFF/, '');
+    return BulkParse.parseBomRows(text);
+  }
+
+  async function requestBomParse(file) {
+    const form = new FormData();
+    form.append('file', file);
+    const response = await fetch('/api/sales/bulk/parse-file', { method: 'POST', body: form });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || '文件解析失败');
+    return parseBomLines(data.lines || []);
+  }
+
+  async function handleBomFile(file) {
+    if (!file || bomSubmitting) return;
+    bomSubmitting = true;
+    updateUploadBtnState();
+    setBomFileDisplay(file.name || '');
+    try {
+      const rows = await requestBomParse(file);
+      if (!rows.length) throw new Error('未识别到有效的型号数据，请检查文件内容');
+      await submitBulkRows(rows);
+    } catch (err) {
+      showToast(err.message || '文件解析失败', 'error');
+      resetBomFile();
+    } finally {
+      bomSubmitting = false;
+      updateUploadBtnState();
+      if (fileInput) fileInput.value = '';
+    }
+  }
+
+  if (uploadBtn) {
+    uploadBtn.addEventListener('click', () => {
+      if (!bomSubmitting && fileInput) fileInput.click();
+    });
+  }
+  if (fileInput) {
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (file) handleBomFile(file);
+    });
+  }
+  if (clearFileBtn) {
+    clearFileBtn.addEventListener('click', event => {
+      event.stopPropagation();
+      if (bomSubmitting) return;
+      resetBomFile();
+    });
+  }
+  if (dropzone) {
+    ['dragenter', 'dragover'].forEach(type => {
+      dropzone.addEventListener(type, event => {
+        event.preventDefault();
+        if (!bomSubmitting) dropzone.classList.add('dragover');
+      });
+    });
+    ['dragleave', 'drop'].forEach(type => {
+      dropzone.addEventListener(type, event => {
+        event.preventDefault();
+        dropzone.classList.remove('dragover');
+      });
+    });
+    dropzone.addEventListener('drop', event => {
+      const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+      if (file) handleBomFile(file);
+    });
+  }
+  if (tplLink) {
+    tplLink.addEventListener('click', event => {
+      event.preventDefault();
+      const lines = [
+        '型号,规格描述',
+        'YT-D-100,5G精英版主机',
+        'GSC1-3201/W W AC220V 50/60Hz,接触器',
+        'LA42,急停按钮'
+      ];
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = '批量询价导入模板.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    });
+  }
+
+  /* ========== 手动输入型号 ========== */
+  const MANUAL_ROW_COUNT = 10;
+  const MANUAL_MAX_ROWS = MAX_LINES;
+  const rowList = document.getElementById('rowList');
+  const addBtn = document.getElementById('addBtn');
+  const addRowBtn = document.getElementById('addRowBtn');
+  let manualSubmitting = false;
+  let manualRowCount = 0;
+  let manualSearchTimer = null;
+  // 每行已确认的候选商品：rowIndex -> 候选商品对象
+  const manualSelected = new Map();
+  // 每行已加载的规格报价状态：rowIndex -> { status, items, open, keyword, activeIndex }
+  const manualQuotes = new Map();
+  // 每行已选规格：rowIndex -> 规格报价对象
+  const manualSpecSelected = new Map();
+  // 规格请求序号，切换商品或清除时丢弃过期响应
+  const manualQuoteTokens = new Map();
+  const MANUAL_SPEC_CHIP_LIMIT = 5;
+  // 下拉候选按行索引缓存，点击时取出完整商品信息
+  const modelOptionsCache = new Map();
+
+  function manualRowHtml(index) {
+    return '<div class="mrow">'
+      + '<span class="label">型号' + index + '</span>'
+      + '<div class="manual-input-wrap">'
+      + '<input type="text" class="manual-model-input" data-row-index="' + index + '"'
+      + ' placeholder="请输入零件型号" autocomplete="off">'
+      + '<ul class="model-edit-dropdown manual-model-dropdown" data-index="' + index + '" hidden></ul>'
+      + '<div class="manual-selected" data-index="' + index + '" hidden></div>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function renderManualRows() {
+    manualRowCount = MANUAL_ROW_COUNT;
+    rowList.innerHTML = Array.from({ length: MANUAL_ROW_COUNT }, (_, index) => manualRowHtml(index + 1)).join('');
+  }
+
+  function resetManualSpec(rowIndex) {
+    manualQuoteTokens.set(rowIndex, (manualQuoteTokens.get(rowIndex) || 0) + 1);
+    manualQuotes.delete(rowIndex);
+    manualSpecSelected.delete(rowIndex);
+  }
+
+  function clearManualSelected(rowIndex) {
+    resetManualSpec(rowIndex);
+    manualSelected.delete(rowIndex);
+    const box = rowList.querySelector('.manual-selected[data-index="' + rowIndex + '"]');
+    if (box) {
+      box.innerHTML = '';
+      box.hidden = true;
+    }
+  }
+
+  function manualSpecFiltered(state) {
+    return BulkParse.filterSpecItems(state.items, state.keyword);
+  }
+
+  // 规格加载成功后渲染：单规格自动选中，少规格用快捷标签，多规格用可搜索面板
+  // 手动输入阶段只选规格，不展示价格
+  function renderManualSpec(rowIndex) {
+    const wrap = rowList.querySelector('.ms-spec[data-index="' + rowIndex + '"]');
+    if (!wrap) return;
+    const state = manualQuotes.get(rowIndex);
+    const selected = manualSpecSelected.get(rowIndex);
+    if (!state || state.status === 'loading') {
+      wrap.innerHTML = '<span class="ms-spec-label">规格</span><span class="ms-spec-hint">规格加载中...</span>';
+      return;
+    }
+    if (state.status === 'error') {
+      wrap.innerHTML = '<span class="ms-spec-label">规格</span>'
+        + '<span class="ms-spec-hint is-error">规格加载失败</span>'
+        + '<button type="button" class="ms-spec-retry" data-spec-retry="' + rowIndex + '">重试</button>';
+      return;
+    }
+    const items = state.items;
+    if (!items.length) {
+      wrap.innerHTML = '<span class="ms-spec-label">规格</span>'
+        + '<span class="ms-spec-hint">该商品暂无可用规格</span>';
+      return;
+    }
+    if (items.length === 1) {
+      const specText = items[0].specification || '默认规格';
+      wrap.innerHTML = '<span class="ms-spec-label">规格</span>'
+        + '<span class="ms-spec-text" title="' + escapeHtml(specText) + '">' + escapeHtml(specText) + '</span>';
+      return;
+    }
+    if (items.length <= MANUAL_SPEC_CHIP_LIMIT) {
+      wrap.innerHTML = '<span class="ms-spec-label">规格</span><div class="ms-spec-chips">'
+        + items.map(quote => {
+          const isSel = selected
+            && String(selected.variant_group_id) === String(quote.variant_group_id);
+          const specText = quote.specification || '默认规格';
+          return '<button type="button" class="ms-spec-chip' + (isSel ? ' selected' : '') + '"'
+            + ' data-spec-pick="' + escapeHtml(quote.variant_group_id) + '"'
+            + ' data-spec-row="' + rowIndex + '"'
+            + ' title="' + escapeHtml(specText) + '">'
+            + '<span class="ms-spec-chip-text">' + escapeHtml(specText) + '</span>'
+            + '</button>';
+        }).join('') + '</div>';
+      return;
+    }
+    // 规格较多：触发按钮 + 可搜索面板，支持空格分隔多关键词筛选
+    const selectedText = selected ? (selected.specification || '默认规格') : '';
+    const triggerLabel = selectedText || ('选择规格（共 ' + items.length + ' 个）');
+    let html = '<span class="ms-spec-label">规格</span>'
+      + '<button type="button" class="ms-spec-trigger' + (selected ? ' selected' : '') + '"'
+      + ' data-spec-toggle="' + rowIndex + '" aria-expanded="' + (state.open ? 'true' : 'false') + '">'
+      + '<span class="ms-spec-trigger-text" title="' + escapeHtml(triggerLabel) + '">'
+      + escapeHtml(triggerLabel) + '</span>'
+      + '<span class="ms-spec-caret" aria-hidden="true">▾</span>'
+      + '</button>';
+    if (state.open) {
+      html += '<div class="ms-spec-panel">'
+        + '<input type="text" class="ms-spec-search" data-spec-search="' + rowIndex + '"'
+        + ' value="' + escapeHtml(state.keyword) + '"'
+        + ' placeholder="搜索规格，空格分隔多个条件，如：正昌 天津" autocomplete="off">'
+        + '<div class="ms-spec-count" data-index="' + rowIndex + '"></div>'
+        + '<ul class="ms-spec-list" data-index="' + rowIndex + '"></ul>'
+        + '</div>';
+    }
+    wrap.innerHTML = html;
+    if (state.open) renderManualSpecList(rowIndex);
+  }
+
+  // 只刷新规格列表，不重建搜索框，避免输入时丢焦点
+  function renderManualSpecList(rowIndex) {
+    const state = manualQuotes.get(rowIndex);
+    const listEl = rowList.querySelector('.ms-spec-list[data-index="' + rowIndex + '"]');
+    if (!state || !listEl) return;
+    const selected = manualSpecSelected.get(rowIndex);
+    const filtered = manualSpecFiltered(state);
+    const countEl = rowList.querySelector('.ms-spec-count[data-index="' + rowIndex + '"]');
+    if (countEl) {
+      countEl.textContent = '匹配 ' + filtered.length + ' / 共 ' + state.items.length + ' 个规格';
+    }
+    if (!filtered.length) {
+      listEl.innerHTML = '<li class="ms-spec-empty">无匹配规格</li>';
+      return;
+    }
+    if (state.activeIndex >= filtered.length) state.activeIndex = filtered.length - 1;
+    listEl.innerHTML = filtered.map((quote, optionIndex) => {
+      const isSel = selected
+        && String(selected.variant_group_id) === String(quote.variant_group_id);
+      const isActive = optionIndex === state.activeIndex;
+      return '<li class="ms-spec-option' + (isSel ? ' selected' : '')
+        + (isActive ? ' active' : '') + '"'
+        + ' data-spec-pick="' + escapeHtml(quote.variant_group_id) + '"'
+        + ' data-spec-row="' + rowIndex + '">'
+        + '<span class="ms-spec-opt-text">' + escapeHtml(quote.specification || '默认规格') + '</span>'
+        + '</li>';
+    }).join('');
+  }
+
+  function selectManualSpec(rowIndex, quote) {
+    if (!quote) return;
+    manualSpecSelected.set(rowIndex, quote);
+    const state = manualQuotes.get(rowIndex);
+    if (state) {
+      state.open = false;
+      state.activeIndex = 0;
+    }
+    renderManualSpec(rowIndex);
+  }
+
+  function loadManualQuotes(rowIndex, candidate) {
+    const productId = candidate ? manualCandidateId(candidate) : null;
+    if (!productId) return;
+    const combinations = candidate.variant_combinations;
+    resetManualSpec(rowIndex);
+    const token = manualQuoteTokens.get(rowIndex);
+    manualQuotes.set(rowIndex, { status: 'loading', items: [], open: false, keyword: '', activeIndex: 0 });
+    renderManualSpec(rowIndex);
+    fetchVariantQuotes(productId)
+      .then(data => {
+        if (manualQuoteTokens.get(rowIndex) !== token || !manualSelected.has(rowIndex)) return;
+        const quoteItems = data && Array.isArray(data.items) ? data.items : [];
+        // 没有报价行的规格也要能选中，用规格组合补齐
+        const items = BulkParse.mergeSpecItems(quoteItems, combinations);
+        manualQuotes.set(rowIndex, { status: 'ready', items, open: false, keyword: '', activeIndex: 0 });
+        // 只有一个规格时自动选中，少一次点击
+        if (items.length === 1) manualSpecSelected.set(rowIndex, items[0]);
+        renderManualSpec(rowIndex);
+      })
+      .catch(() => {
+        if (manualQuoteTokens.get(rowIndex) !== token || !manualSelected.has(rowIndex)) return;
+        manualQuotes.set(rowIndex, { status: 'error', items: [], open: false, keyword: '', activeIndex: 0 });
+        renderManualSpec(rowIndex);
+      });
+  }
+
+  // 选中候选后在行内展示已确认商品卡片，便于核对再提交
+  function renderManualSelected(rowIndex) {
+    const box = rowList.querySelector('.manual-selected[data-index="' + rowIndex + '"]');
+    if (!box) return;
+    const candidate = manualSelected.get(rowIndex);
+    if (!candidate) {
+      box.innerHTML = '';
+      box.hidden = true;
+      return;
+    }
+    const image = candidate.image || '/static/img/site-logo.png';
+    const brand = candidate.product_brand || '';
+    const model = candidate.model || '';
+    box.innerHTML = '<button type="button" class="ms-thumb" data-manual-detail="' + rowIndex + '" title="查看商品详情">'
+      + '<img src="' + escapeHtml(image) + '" alt="" loading="lazy"'
+      + ' onerror="this.src=\'/static/img/site-logo.png\';this.onerror=null">'
+      + '</button>'
+      + '<div class="ms-info">'
+      + '<div class="ms-head">'
+      + '<span class="ms-check">已确认</span>'
+      + '<button type="button" class="ms-name" data-manual-detail="' + rowIndex + '"'
+      + ' title="' + escapeHtml(candidate.product_name || '') + '">'
+      + escapeHtml(candidate.product_name || '未命名商品') + '</button>'
+      + '</div>'
+      + '<div class="ms-meta">'
+      + (model ? '<span class="ms-model">型号：' + escapeHtml(model) + '</span>' : '')
+      + (brand ? '<span class="ms-brand">' + escapeHtml(brand) + '</span>' : '')
+      + '</div>'
+      + '<div class="ms-spec" data-index="' + rowIndex + '"></div>'
+      + '</div>'
+      + '<button type="button" class="ms-clear" data-manual-clear="' + rowIndex + '"'
+      + ' title="清除所选商品" aria-label="清除所选商品">×</button>';
+    box.hidden = false;
+    if (manualQuotes.has(rowIndex)) renderManualSpec(rowIndex);
+  }
+
+  function manualCandidateId(candidate) {
+    return candidate.product_id ?? candidate.id;
+  }
+
+  function openManualDetail(rowIndex) {
+    const candidate = manualSelected.get(rowIndex);
+    if (!candidate) return;
+    const keyword = encodeURIComponent(candidate.model || candidate.product_name || '');
+    window.open('/sales?keyword=' + keyword + '&open_id=' + manualCandidateId(candidate), '_blank', 'noopener');
+  }
+
+  function collectManualRows() {
+    const rows = [];
+    rowList.querySelectorAll('.manual-model-input').forEach(input => {
+      const model = input.value.trim();
+      if (!model) return;
+      const rowIndex = Number(input.dataset.rowIndex);
+      const selected = manualSelected.get(rowIndex);
+      const productId = selected && BulkParse.normalizeModel(selected.model) === model
+        ? (manualCandidateId(selected) ?? null) : null;
+      const selectedSpec = manualSpecSelected.get(rowIndex);
+      rows.push({
+        row_index: rowIndex,
+        raw_text: model,
+        model_text: model,
+        spec_text: '',
+        selected_product_id: productId,
+        selected_variant_group_id: productId && selectedSpec
+          ? selectedSpec.variant_group_id : null
+      });
+    });
+    return rows;
+  }
+
+  function closeManualDropdowns() {
+    rowList.querySelectorAll('.manual-model-dropdown').forEach(list => { list.hidden = true; });
+  }
+
+  function updateManualSubmitState() {
+    if (addRowBtn) addRowBtn.disabled = manualSubmitting;
+    if (manualSubmitting) return;
+    addBtn.disabled = collectManualRows().length === 0;
+  }
+
+  // 输入关键字后联想候选型号，交互与结果页编辑型号一致
+  async function searchManualModelOptions(input) {
+    const index = input.dataset.rowIndex;
+    const list = rowList.querySelector('.manual-model-dropdown[data-index="' + index + '"]');
+    if (!list) return;
+    const word = input.value.trim();
+    if (!word) {
+      list.innerHTML = '';
+      list.hidden = true;
+      return;
+    }
+    try {
+      const options = await fetchModelCandidates(word);
+      if (!input.isConnected || input.value.trim() !== word) return;
+      fillModelDropdown(list, options, index);
+    } catch (err) {
+      if (!input.isConnected || input.value.trim() !== word) return;
+      list.innerHTML = '<li class="model-edit-empty">搜索失败</li>';
+    }
+    positionDropdownBelow(list, input);
+    list.hidden = false;
+  }
+
+  renderManualRows();
+  updateManualSubmitState();
+  rowList.addEventListener('input', event => {
+    const specSearch = event.target.closest('.ms-spec-search');
+    if (specSearch) {
+      const rowIndex = Number(specSearch.dataset.specSearch);
+      const state = manualQuotes.get(rowIndex);
+      if (state) {
+        state.keyword = specSearch.value;
+        state.activeIndex = 0;
+        renderManualSpecList(rowIndex);
+      }
+      return;
+    }
+    updateManualSubmitState();
+    const input = event.target.closest('.manual-model-input');
+    if (!input) return;
+    const rowIndex = Number(input.dataset.rowIndex);
+    const selected = manualSelected.get(rowIndex);
+    // 手动改动型号后取消旧的已确认商品，避免卡片与输入不一致
+    if (selected && input.value.trim() !== BulkParse.normalizeModel(selected.model)) {
+      clearManualSelected(rowIndex);
+    }
+    clearTimeout(manualSearchTimer);
+    manualSearchTimer = setTimeout(() => searchManualModelOptions(input), 180);
+  });
+  rowList.addEventListener('focusout', event => {
+    const input = event.target.closest('.manual-model-input');
+    if (!input) return;
+    const rowIndex = input.dataset.rowIndex;
+    setTimeout(() => {
+      if (document.activeElement === input) return;
+      const list = rowList.querySelector('.manual-model-dropdown[data-index="' + rowIndex + '"]');
+      if (list) list.hidden = true;
+    }, 180);
+  });
+  rowList.addEventListener('mousedown', event => {
+    if (event.target.closest('.model-edit-option')) event.preventDefault();
+  });
+  rowList.addEventListener('click', event => {
+    const clear = event.target.closest('[data-manual-clear]');
+    if (clear) {
+      const rowIndex = Number(clear.dataset.manualClear);
+      clearManualSelected(rowIndex);
+      const input = rowList.querySelector('.manual-model-input[data-row-index="' + rowIndex + '"]');
+      if (input) {
+        input.focus();
+        searchManualModelOptions(input);
+      }
+      updateManualSubmitState();
+      return;
+    }
+    const detail = event.target.closest('[data-manual-detail]');
+    if (detail) {
+      openManualDetail(Number(detail.dataset.manualDetail));
+      return;
+    }
+    const specRetry = event.target.closest('[data-spec-retry]');
+    if (specRetry) {
+      const rowIndex = Number(specRetry.dataset.specRetry);
+      const candidate = manualSelected.get(rowIndex);
+      if (candidate) loadManualQuotes(rowIndex, candidate);
+      return;
+    }
+    const specPick = event.target.closest('[data-spec-pick]');
+    if (specPick) {
+      const rowIndex = Number(specPick.dataset.specRow);
+      const state = manualQuotes.get(rowIndex);
+      if (!state) return;
+      const quote = state.items.find(item => (
+        String(item.variant_group_id) === String(specPick.dataset.specPick)
+      ));
+      selectManualSpec(rowIndex, quote);
+      return;
+    }
+    const specToggle = event.target.closest('[data-spec-toggle]');
+    if (specToggle) {
+      const rowIndex = Number(specToggle.dataset.specToggle);
+      const state = manualQuotes.get(rowIndex);
+      if (!state) return;
+      const willOpen = !state.open;
+      // 同一时间只展开一行的规格面板，避免多行同时撑开
+      manualQuotes.forEach((other, otherIndex) => {
+        if (otherIndex !== rowIndex && other && other.open) {
+          other.open = false;
+          renderManualSpec(otherIndex);
+        }
+      });
+      state.open = willOpen;
+      if (willOpen) {
+        state.keyword = '';
+        state.activeIndex = 0;
+      }
+      renderManualSpec(rowIndex);
+      if (willOpen) {
+        const search = rowList.querySelector('.ms-spec-search[data-spec-search="' + rowIndex + '"]');
+        if (search) search.focus();
+        const panel = rowList.querySelector('.ms-spec-panel');
+        if (panel && panel.scrollIntoView) panel.scrollIntoView({ block: 'nearest' });
+      }
+      return;
+    }
+    const option = event.target.closest('.model-edit-option');
+    if (!option) return;
+    const rowIndex = Number(option.dataset.index);
+    const input = rowList.querySelector('.manual-model-input[data-row-index="' + rowIndex + '"]');
+    const options = modelOptionsCache.get(option.dataset.index) || [];
+    const candidate = options[Number(option.dataset.option)] || null;
+    if (input) {
+      input.value = (candidate && candidate.model) || option.dataset.model || '';
+      if (candidate) {
+        manualSelected.set(rowIndex, candidate);
+        renderManualSelected(rowIndex);
+        loadManualQuotes(rowIndex, candidate);
+      } else {
+        clearManualSelected(rowIndex);
+      }
+      updateManualSubmitState();
+    }
+    closeManualDropdowns();
+  });
+  rowList.addEventListener('scroll', closeManualDropdowns);
+  rowList.addEventListener('keydown', event => {
+    // 输入法确认候选字时会带 isComposing，不能当成选择/提交按键
+    if (event.isComposing || event.keyCode === 229) return;
+    const specSearch = event.target.closest('.ms-spec-search');
+    if (specSearch) {
+      const rowIndex = Number(specSearch.dataset.specSearch);
+      const state = manualQuotes.get(rowIndex);
+      if (!state) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        state.open = false;
+        renderManualSpec(rowIndex);
+        return;
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const filtered = manualSpecFiltered(state);
+        if (!filtered.length) return;
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        state.activeIndex = (state.activeIndex + step + filtered.length) % filtered.length;
+        renderManualSpecList(rowIndex);
+        const active = rowList.querySelector('.ms-spec-list[data-index="' + rowIndex
+          + '"] .ms-spec-option.active');
+        if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        const filtered = manualSpecFiltered(state);
+        if (!filtered.length) return;
+        const quote = filtered[state.activeIndex] || filtered[0];
+        selectManualSpec(rowIndex, quote);
+        // 回车确认规格后直接跳到下一行输入型号，便于连续录入
+        const nextInput = rowList.querySelector('.manual-model-input[data-row-index="'
+          + (rowIndex + 1) + '"]');
+        if (nextInput) nextInput.focus();
+        return;
+      }
+      return;
+    }
+    if (event.key === 'Escape') {
+      closeManualDropdowns();
+      return;
+    }
+    if (event.key !== 'Enter') return;
+    if (!event.target.closest('.manual-model-input')) return;
+    event.preventDefault();
+    closeManualDropdowns();
+    if (!addBtn.disabled) addBtn.click();
+  });
+  if (addRowBtn) {
+    addRowBtn.addEventListener('click', () => {
+      if (manualSubmitting) return;
+      if (manualRowCount >= MANUAL_MAX_ROWS) {
+        showToast('单次最多支持 ' + MANUAL_MAX_ROWS + ' 行', 'error');
+        return;
+      }
+      manualRowCount += 1;
+      closeManualDropdowns();
+      rowList.insertAdjacentHTML('beforeend', manualRowHtml(manualRowCount));
+      rowList.scrollTop = rowList.scrollHeight;
+      const input = rowList.querySelector('.manual-model-input[data-row-index="' + manualRowCount + '"]');
+      if (input) input.focus();
+    });
+  }
+  addBtn.addEventListener('click', async () => {
+    if (manualSubmitting) return;
+    const rows = collectManualRows();
+    if (!rows.length) {
+      showToast('请至少输入一个型号', 'error');
+      return;
+    }
+    manualSubmitting = true;
+    closeManualDropdowns();
+    updateManualSubmitState();
+    await submitBulkRows(rows, addBtn, '查询中...');
+    manualSubmitting = false;
+    updateManualSubmitState();
   });
 
   function escapeHtml(value) {
@@ -211,6 +851,45 @@
   }
 
   // 按关键词模糊搜索候选型号（复用销售商品查询接口）
+  async function fetchModelCandidates(keyword) {
+    const response = await fetch('/api/sales/products?keyword=' + encodeURIComponent(keyword) + '&page_size=8');
+    if (!response.ok) throw new Error('搜索失败');
+    const data = await response.json();
+    const seen = new Set();
+    return (data.items || [])
+      // 网页字段可能带首尾空格（生产库有此类型号），统一去空格后再用于匹配和提交
+      .map(item => Object.assign({}, item, { model: BulkParse.normalizeModel(item.model) }))
+      .filter(item => {
+        if (!item.model || seen.has(item.model)) return false;
+        seen.add(item.model);
+        return true;
+      }).slice(0, 8);
+  }
+
+  function fillModelDropdown(list, options, index) {
+    modelOptionsCache.set(index, options);
+    if (!options.length) {
+      list.innerHTML = '<li class="model-edit-empty">无匹配型号</li>';
+      return;
+    }
+    list.innerHTML = options.map((item, optionIndex) => {
+      const label = (item.model || '') + '｜' + (item.product_name || '未命名商品');
+      return '<li class="model-edit-option" data-index="' + index + '" data-option="' + optionIndex
+        + '" data-model="' + escapeHtml(item.model) + '">' + escapeHtml(label) + '</li>';
+    }).join('');
+  }
+
+  // 下拉用固定定位贴在输入框下方，避免被滚动容器裁掉
+  function positionDropdownBelow(list, input) {
+    if (!input) return;
+    const rect = input.getBoundingClientRect();
+    list.style.position = 'fixed';
+    list.style.right = 'auto';
+    list.style.left = rect.left + 'px';
+    list.style.top = (rect.bottom + 2) + 'px';
+    list.style.width = rect.width + 'px';
+  }
+
   async function searchModelOptions(index, keyword) {
     const list = resultBody.querySelector('.model-edit-dropdown[data-index="' + index + '"]');
     if (!list) return;
@@ -220,44 +899,15 @@
       list.hidden = true;
       return;
     }
+    const input = resultBody.querySelector('.model-edit-input[data-edit-index="' + index + '"]');
     try {
-      const response = await fetch('/api/sales/products?keyword=' + encodeURIComponent(word) + '&page_size=8');
-      if (!response.ok) throw new Error('搜索失败');
-      const data = await response.json();
-      const seen = new Set();
-      const options = (data.items || []).filter(item => {
-        const model = (item.model || '').trim();
-        if (!model || seen.has(model)) return false;
-        seen.add(model);
-        return true;
-      }).slice(0, 8);
-      if (!options.length) {
-        list.innerHTML = '<li class="model-edit-empty">无匹配型号</li>';
-      } else {
-        list.innerHTML = options.map(item => {
-          const label = (item.model || '') + '｜' + (item.product_name || '未命名商品');
-          return '<li class="model-edit-option" data-index="' + index + '" data-model="'
-            + escapeHtml(item.model) + '">' + escapeHtml(label) + '</li>';
-        }).join('');
-      }
-      positionModelDropdown(list, index);
-      list.hidden = false;
+      const options = await fetchModelCandidates(word);
+      fillModelDropdown(list, options, index);
     } catch (err) {
       list.innerHTML = '<li class="model-edit-empty">搜索失败</li>';
-      positionModelDropdown(list, index);
-      list.hidden = false;
     }
-  }
-
-  // 下拉用固定定位贴在输入框下方，避免被表格滚动容器裁掉
-  function positionModelDropdown(list, index) {
-    const input = resultBody.querySelector('.model-edit-input[data-edit-index="' + index + '"]');
-    if (!input) return;
-    const rect = input.getBoundingClientRect();
-    list.style.position = 'fixed';
-    list.style.left = rect.left + 'px';
-    list.style.top = (rect.bottom + 2) + 'px';
-    list.style.width = rect.width + 'px';
+    positionDropdownBelow(list, input);
+    list.hidden = false;
   }
 
   function startEditModel(index) {
@@ -355,7 +1005,8 @@
       + '<button type="button" class="goods-model" data-detail-index="' + index + '" title="查看商品详情">型号：'
       + escapeHtml(candidate.model || '—') + '</button>'
       + '<div class="goods-tags">'
-      + '<span class="goods-name">' + escapeHtml(candidate.product_name || '') + '</span>'
+      + '<button type="button" class="goods-name" data-detail-index="' + index + '" title="查看商品详情">'
+      + escapeHtml(candidate.product_name || '') + '</button>'
       + sourceBadge(candidate)
       + (brand ? '<span class="goods-brand">' + escapeHtml(brand) + '</span>' : '')
       + '</div>'
@@ -449,24 +1100,21 @@
     if (!item || !item.selected_product_id || item.quotes) return;
     const productId = item.selected_product_id;
     try {
-      if (!quoteCache.has(productId)) {
-        let pending = quoteRequests.get(productId);
-        if (!pending) {
-          pending = fetch('/api/sales/parts/' + productId + '/variant-quotes').then(response => {
-            if (!response.ok) throw new Error('规格报价查询失败');
-            return response.json();
-          }).finally(() => quoteRequests.delete(productId));
-          quoteRequests.set(productId, pending);
-        }
-        quoteCache.set(productId, await pending);
-      }
+      const quotesData = await fetchVariantQuotes(productId);
       // 请求期间该行可能已被替换，避免写回过期数据
       if (matchResult.items[index] !== item) return;
-      item.quotes = quoteCache.get(productId);
-      // 默认选中第一条规格
+      const candidate = currentCandidate(item);
+      const quoteItems = quotesData && Array.isArray(quotesData.items) ? quotesData.items : [];
+      // 没有报价行的规格同样保留在下拉里，保证已选规格和可选规格一致
+      const items = BulkParse.mergeSpecItems(quoteItems, candidate && candidate.variant_combinations);
+      item.quotes = Object.assign({}, quotesData || {}, { items });
+      // 默认选中已指定的规格；未指定或已失效时回退到第一条
       const quotes = item.quotes && item.quotes.items ? item.quotes.items : [];
-      if (!item.selected_variant_group_id && quotes.length) {
-        item.selected_variant_group_id = quotes[0].variant_group_id;
+      const hasSelectedSpec = quotes.some(quote => (
+        String(quote.variant_group_id) === String(item.selected_variant_group_id)
+      ));
+      if (!hasSelectedSpec) {
+        item.selected_variant_group_id = quotes.length ? quotes[0].variant_group_id : null;
       }
       // 只更新下拉选项，不重建单元格，避免已展开的下拉被关闭
       const select = resultBody.querySelector('.sku-select[data-index="' + index + '"]');

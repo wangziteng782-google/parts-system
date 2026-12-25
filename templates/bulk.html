@@ -6,7 +6,7 @@
 <title>销售批量询价</title>
 <link rel="icon" href="/static/img/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/static/img/site-logo.png">
-<link rel="stylesheet" href="/static/css/bulk.css?v=20261224-2">
+<link rel="stylesheet" href="/static/css/bulk.css?v=20261225-6">
 <link rel="stylesheet" href="/static/css/ui-toast.css?v=20261223-1">
 </head>
 <body>
@@ -119,7 +119,7 @@
           </div>
         </div>
 
-        <!-- 上传 BOM：样式已就绪，功能暂未开放 -->
+        <!-- 上传 BOM -->
         <div class="pane" id="pane-bom" role="tabpanel">
           <div class="bom-wrap">
             <div class="dropzone" id="dropzone">
@@ -151,11 +151,11 @@
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <path d="M12 16V4M7 9l5-5 5 5M4 20h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-                点击上传
+                <span id="uploadBtnText">点击上传</span>
               </button>
               <div class="drop-title">或拖拽文件到此处</div>
               <div class="drop-meta">
-                支持 xlsx / xls / csv / pdf / jpg / png 等多种格式文件<br>
+                支持 xlsx / xls / docx / csv 格式文件<br>
                 单个文件最多支持 250 行且不超过 5MB<br>
                 根据模板格式导入，识别率更高 ·
                 <a href="javascript:void(0)" class="tpl-link" id="tplLink">
@@ -169,16 +169,17 @@
                 <span id="uploadedName"></span>
                 <button type="button" id="clearFileBtn" title="移除文件" aria-label="移除文件">×</button>
               </div>
-              <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png" hidden>
+              <input type="file" id="fileInput" accept=".xlsx,.xls,.docx,.csv" hidden>
             </div>
           </div>
         </div>
 
-        <!-- 手动输入：样式已就绪，功能暂未开放 -->
+        <!-- 手动输入 -->
         <div class="pane" id="pane-manual" role="tabpanel">
           <div class="manual-wrap">
             <div class="row-list" id="rowList"></div>
             <div class="manual-foot">
+              <button type="button" class="btn-add-row" id="addRowBtn">+ 添加一行</button>
               <button type="button" class="btn-action" id="addBtn" disabled>添加商品</button>
             </div>
           </div>
@@ -226,7 +227,7 @@
 </footer>
 
 <script src="/static/js/ui-toast.js?v=20261223-1"></script>
-<script src="/static/js/bulk-parse.js?v=20261222-1"></script>
-<script src="/static/js/bulk.js?v=20261224-4"></script>
+<script src="/static/js/bulk-parse.js?v=20261225-2"></script>
+<script src="/static/js/bulk.js?v=20261225-8"></script>
 </body>
 </html>

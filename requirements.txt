@@ -5,6 +5,8 @@ pymysql
 python-multipart
 qiniu
 openpyxl
+xlrd
+python-docx
 Pillow
 PyJWT>=2.8,<3
 python-dotenv>=1.0,<2

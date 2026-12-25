@@ -8,12 +8,14 @@
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import date, datetime
 import os
+import re
 from typing import Optional
 from urllib.parse import quote
 
-from fastapi import HTTPException
+from fastapi import File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 import pymysql
 
 from ..bootstrap import app
@@ -23,6 +25,7 @@ from ..config import IMAGE_FIELDS, logger
 from ..model import get_db
 from ..multipliers import resolve_multiplier
 from ..util import parse_image_urls
+from ..util.bulk_bom import BULK_BOM_MAX_FILE_SIZE, BulkBomError, parse_bom_upload
 from ..util.bulk_export import BulkExportRow, build_bulk_export_workbook
 
 
@@ -74,6 +77,8 @@ class BulkMatchRow(BaseModel):
     raw_text: str = ""
     model_text: str = ""
     spec_text: str = ""
+    selected_product_id: Optional[int] = None
+    selected_variant_group_id: Optional[str] = None
 
 
 class BulkMatchRequest(BaseModel):
@@ -633,10 +638,12 @@ def _fetch_parts_by_model_keys(keys: list[str]) -> dict[str, list[dict]]:
 
 
 def _model_search_keys(model_text: str) -> list[str]:
-    """型号检索键：整串优先，其次取空格分隔的首段。
+    """型号检索键：整串优先，其次取空格分隔的首段，再退回去掉开头纯中文词后的首段。
 
     表格里常见「GSC1-0901DT 110V50Hz」这种写法（型号后面跟电压/频率），
     整串检索会多出条件命中不到任何商品，退回首段才查得到对应型号。
+    纯文本 Word/粘贴行常见「中文产品名 型号 电压」连写（如「抱闸接触器 GSC1-0901DT 110V50Hz」），
+    首段是产品名，再退回去掉开头连续纯中文词后的首段才拿到型号。
     """
     keys: list[str] = []
     normalized = _strip_space(model_text).lower()
@@ -647,6 +654,14 @@ def _model_search_keys(model_text: str) -> list[str]:
         head = _strip_space(tokens[0]).lower()
         if head and head not in keys:
             keys.append(head)
+    # 跳过开头连续纯中文词（产品名），取第一个含非中文的段作为候选型号键
+    rest = 0
+    while rest < len(tokens) and re.fullmatch(r"[\u4e00-\u9fff]+", tokens[rest]):
+        rest += 1
+    if rest < len(tokens):
+        model_head = _strip_space(tokens[rest]).lower()
+        if model_head and model_head not in keys:
+            keys.append(model_head)
     return keys
 
 
@@ -1303,6 +1318,11 @@ async def bulk_match(request: BulkMatchRequest):
                 candidates = []
             # 精确命中唯一商品时自动选中；多候选仍由销售手动确认
             selected_product_id = candidates[0]["product_id"] if status == "exact" else None
+            # 手动输入行若已确认具体商品，且该商品在候选内，则锁定该商品
+            if row.selected_product_id and any(
+                c["product_id"] == row.selected_product_id for c in candidates
+            ):
+                selected_product_id = row.selected_product_id
             error = None
             if status in ("exact", "multi_exact"):
                 matched += 1
@@ -1316,8 +1336,19 @@ async def bulk_match(request: BulkMatchRequest):
             "error": error,
             "candidates": candidates,
             "selected_product_id": selected_product_id,
+            "selected_variant_group_id": row.selected_variant_group_id or None,
         })
     return {"items": result_items, "total": len(result_items), "matched": matched}
+
+
+@app.post("/api/sales/bulk/parse-file")
+async def bulk_parse_file(file: UploadFile = File(...)):
+    """上传 BOM 文件并解析出型号行；文件解析逻辑在 util.bulk_bom。"""
+    content = await file.read(BULK_BOM_MAX_FILE_SIZE + 1)
+    try:
+        return await run_in_threadpool(parse_bom_upload, file.filename or "", content)
+    except BulkBomError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.post("/api/sales/bulk/export")
