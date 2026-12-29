@@ -76,13 +76,19 @@ function orderToday() {
 }
 
 function orderValue(id) {
-    return detailValue(document.getElementById(id)?.value);
+    const el = document.getElementById(id);
+    if (!el) return '';
+    return detailValue(el.value ?? el.textContent);
 }
 
 function orderSetValue(id, value) {
     const el = document.getElementById(id);
     if (!el) return;
     const next = value ?? '';
+    if (!('value' in el)) {
+        el.textContent = next;
+        return;
+    }
     el.value = next;
     if (el.tagName === 'SELECT') {
         syncOrderNativeSelects();
@@ -248,19 +254,6 @@ function fillOrderConfigOptions() {
     render('salesOrderGoodsEleBrandSlot', configSelect('ele_brand', '', 'salesOrderGoodsEleBrand'));
 }
 
-// OA 按「下单日期 + 质保月数」算质保到期，这里同步算好交给成单接口
-function warrantyDate(orderDate, months) {
-    const count = Number(months);
-    if (!orderDate || !Number.isFinite(count) || count <= 0) return '';
-    const [year, month, day] = orderDate.split('-').map(Number);
-    const index = year * 12 + month - 1 + count;
-    const nextYear = Math.floor(index / 12);
-    const nextMonth = index % 12 + 1;
-    const lastDay = new Date(nextYear, nextMonth, 0).getDate();
-    const pad = value => String(value).padStart(2, '0');
-    return `${nextYear}-${pad(nextMonth)}-${pad(Math.min(day, lastDay))}`;
-}
-
 // 「一键填写」把上面输入框里的收货地址同步到所有发货批次的客户收货地址
 function syncOrderAddress() {
     const address = orderValue('salesOrderAddress').trim();
@@ -414,7 +407,8 @@ function fillOrderGoods(item) {
     orderSetValue('salesOrderGoodsFactory', configIdByName('factory', item?.product_brand));
     orderSetValue('salesOrderGoodsWeight', detailValue(item?.goods_weight));
     orderSetValue('salesOrderGoodsWeightTotal', detailValue(item?.goods_weight_total));
-    orderSetValue('salesOrderGoodsWarrantyMonth', detailValue(item?.warranty_month || item?.warranty_months));
+    const warrantyMonth = detailValue(item?.warranty_month || item?.warranty_months);
+    orderSetValue('salesOrderGoodsWarrantyMonth', warrantyMonth || '未设置');
     orderSetValue('salesOrderGoodsQuoteTime', orderToday());
     orderSetValue('salesOrderGoodsInvoice', String(orderInvoiceValue()));
     const invoiceCompany = INVOICE_COMPANIES.find(row => row.label === detailValue(hint?.invoice_company))?.value;
@@ -440,21 +434,28 @@ function fillOrderGoods(item) {
     syncOrderSummary();
 }
 
-// 按 OA 口径复算只读金额：填了含税售价就按它算，否则售价加税费；再乘数量=应收
-// 记录业绩默认等于应收，销售提成=记录业绩×提点；一键下单只有一条商品，订单级合计=商品级
+// 按 OA 口径复算只读金额：
+// 商品金额=(含税售价||售价+商品税费)×数量；运费=含税运费||(运费+运费税费)（运费与含税运费互斥）
+// 应收总额=商品金额+运费；记录业绩默认=应收总额；销售额=商品金额；销售提成=销售额×提点
 function syncOrderSummary() {
     const num = id => Number(String(orderValue(id) ?? '').replace(/[^\d.-]/g, '')) || 0;
     const qty = num('salesOrderGoodsNum') || 1;
     const price = num('salesOrderGoodsPrice');
     const priceTax = num('salesOrderGoodsPriceTax');
     const taxFee = +(price * num('salesOrderGoodsTaxRate') / 100).toFixed(2);
-    const total = +((priceTax || price + taxFee) * qty).toFixed(2);
+    const postFee = num('salesOrderGoodsPostFee');
+    const postFeeTaxFee = +(postFee * num('salesOrderGoodsPostFeeTaxRate') / 100).toFixed(2);
+    const postFeeHasTax = num('salesOrderGoodsPostFeeHasTax');
+    const goodsAmount = +((priceTax || price + taxFee) * qty).toFixed(2);
+    const freight = postFeeHasTax || +(postFee + postFeeTaxFee).toFixed(2);
+    const total = +(goodsAmount + freight).toFixed(2);
     const sign = num('salesOrderGoodsTotalAmountSign') || total;
-    const commission = +(sign * num('salesOrderGoodsReminder') / 100).toFixed(2);
+    const commission = +(goodsAmount * num('salesOrderGoodsReminder') / 100).toFixed(2);
 
     orderSetValue('salesOrderGoodsTaxFee', taxFee ? taxFee.toFixed(2) : '');
+    orderSetValue('salesOrderGoodsPostFeeTaxFee', postFeeTaxFee ? postFeeTaxFee.toFixed(2) : '');
     orderSetValue('salesOrderGoodsTotalAmount', total ? total.toFixed(2) : '');
-    orderSetValue('salesOrderGoodsSalesRevenue', sign ? sign.toFixed(2) : '');
+    orderSetValue('salesOrderGoodsSalesRevenue', goodsAmount ? goodsAmount.toFixed(2) : '');
     orderSetValue('salesOrderGoodsCommission', commission ? commission.toFixed(2) : '');
     orderSetValue('salesOrderTotalAmount', total ? total.toFixed(2) : '');
     orderSetValue('salesOrderPerformanceAmount', sign ? sign.toFixed(2) : '');
@@ -494,6 +495,7 @@ async function openOrder() {
     orderSetValue('salesOrderOfficeAddress', detailValue(orderState.client?.office_address));
     orderSetValue('salesOrderOldOrderSn', '');
     orderSetValue('salesOrderDate', orderToday());
+    orderSetValue('salesOrderGoodsWarrantyDate', '');
     orderSetValue('salesOrderRemark', '');
     orderSetValue('salesOrderContent', '');
     orderSetValue('salesOrderPayImageUrl', '');
@@ -524,6 +526,7 @@ async function openOrder() {
 
 function closeOrder(force = false) {
     if (orderState.submitting && !force) return;
+    closeOrderDatePicker();
     orderEls.overlay.classList.remove('show');
     orderEls.overlay.setAttribute('aria-hidden', 'true');
     resetOrderImages();
@@ -667,11 +670,12 @@ function buildOrderGood() {
             return [...(good.remoteImages || []), ...uploaded].join(',');
         })(),
         quote_time: orderValue('salesOrderGoodsQuoteTime'),
-        balance_refund: orderValue('salesOrderGoodsBalanceRefund'),
-        difference_tax: orderValue('salesOrderGoodsDifferenceTax'),
         reminder: orderValue('salesOrderGoodsReminder'),
-        warranty_month: orderValue('salesOrderGoodsWarrantyMonth'),
-        warranty_date: warrantyDate(orderValue('salesOrderDate'), orderValue('salesOrderGoodsWarrantyMonth')),
+        warranty_month: (() => {
+            const month = orderValue('salesOrderGoodsWarrantyMonth');
+            return month && month !== '未设置' ? month : '';
+        })(),
+        warranty_date: orderValue('salesOrderGoodsWarrantyDate'),
     };
 }
 
@@ -716,8 +720,6 @@ async function createOrderGoods(good, orderId) {
             send_address: good.send_address,
             query_order_id: orderId || 0,
             quote_time: good.quote_time,
-            balance_refund: good.balance_refund,
-            difference_tax: good.difference_tax,
             reminder: good.reminder,
             warranty_month: good.warranty_month,
             warranty_date: good.warranty_date,
@@ -740,7 +742,10 @@ function applyOrderForm(dateTemp) {
     if (orderValue('salesOrderTradeDate')) dateTemp.trade_date = orderValue('salesOrderTradeDate');
     if (orderValue('salesOrderPayRemark')) dateTemp.pay_amount_remark = orderValue('salesOrderPayRemark');
     if (orderValue('salesOrderPayImageUrl')) dateTemp.p_amount_img = orderValue('salesOrderPayImageUrl');
-    if (orderValue('salesOrderRefundAmount')) dateTemp.refund_amount = orderValue('salesOrderRefundAmount');
+    // OA 口径：差额总额=refund_amount，差额税费=refund_amount_tax_fee，返款金额=difference_amount
+    if (orderValue('salesOrderDifferenceAmount')) dateTemp.refund_amount = orderValue('salesOrderDifferenceAmount');
+    if (orderValue('salesOrderDifferenceTaxFee')) dateTemp.refund_amount_tax_fee = orderValue('salesOrderDifferenceTaxFee');
+    if (orderValue('salesOrderRefundAmount')) dateTemp.difference_amount = orderValue('salesOrderRefundAmount');
     if (orderValue('salesOrderRefundStatus')) dateTemp.refund_log_status = Number(orderValue('salesOrderRefundStatus'));
     if (orderValue('salesOrderRefundImageUrl')) dateTemp.refund_log_finance_pay_image = orderValue('salesOrderRefundImageUrl');
     dateTemp.order_factory = orderValue('salesOrderFactory');
@@ -891,12 +896,6 @@ orderEls.clientBody?.addEventListener('click', event => {
 });
 document.getElementById('salesOrderAddressPick')?.addEventListener('click', openOrderAddressDialog);
 document.getElementById('salesOrderAddressFill')?.addEventListener('click', syncOrderAddress);
-document.getElementById('salesOrderDate')?.addEventListener('change', event => {
-    orderSetValue('salesOrderGoodsWarrantyDate', warrantyDate(event.target.value, orderValue('salesOrderGoodsWarrantyMonth')));
-});
-document.getElementById('salesOrderGoodsWarrantyMonth')?.addEventListener('input', event => {
-    orderSetValue('salesOrderGoodsWarrantyDate', warrantyDate(orderValue('salesOrderDate'), event.target.value));
-});
 orderEls.submit?.addEventListener('click', submitOrder);
 document.getElementById('salesOrderBatchAdd')?.addEventListener('click', () => {
     orderState.batches.push({send_address: orderValue('salesOrderAddress'), send_goods_num: '1.00'});
@@ -1073,11 +1072,140 @@ document.getElementById('salesOrderAddress')?.addEventListener('input', event =>
     const input = document.querySelector('[data-order-batch-field="send_address"]');
     if (input) input.value = event.target.value;
 });
+// OA 互斥：运费/含税运费、售价/含税售价不能同时填写，填一个清另一个
+const ORDER_EXCLUSIVE_PAIRS = [
+    ['salesOrderGoodsPostFee', 'salesOrderGoodsPostFeeHasTax', '运费与含税运费不能同时填写'],
+    ['salesOrderGoodsPrice', 'salesOrderGoodsPriceTax', '售价与含税售价不能同时填写'],
+];
 // 用户改了表单就清掉上一次的校验提示，避免旧错误一直挂着
 ['input', 'change'].forEach(type => orderEls.overlay?.addEventListener(type, event => {
     orderEls.error.textContent = '';
+    const edited = event.target?.id;
+    for (const [a, b, message] of ORDER_EXCLUSIVE_PAIRS) {
+        if (edited === a && orderValue(a) && orderValue(b)) {
+            orderSetValue(b, '');
+            showSalesToast(message, 'warning');
+        } else if (edited === b && orderValue(b) && orderValue(a)) {
+            orderSetValue(a, '');
+            showSalesToast(message, 'warning');
+        }
+    }
     syncOrderSummary();
     if (event.type === 'change') syncOrderNativeSelects();
 }));
+// 质保到期：自定义日历弹窗（参考 OA，不依赖浏览器原生 date 控件）
+let orderDatePickerEl = null;
+let orderDatePickerAnchor = null;
+let orderDatePickerView = {year: 0, month: 0};
+
+function orderDatePad(value) {
+    return String(value).padStart(2, '0');
+}
+
+function orderDateToday() {
+    const now = new Date();
+    return {year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate()};
+}
+
+function closeOrderDatePicker() {
+    orderDatePickerEl?.remove();
+    orderDatePickerEl = null;
+    orderDatePickerAnchor = null;
+}
+
+function renderOrderDatePicker() {
+    if (!orderDatePickerEl) return;
+    const {year, month} = orderDatePickerView;
+    const today = orderDateToday();
+    const selected = orderValue('salesOrderGoodsWarrantyDate');
+    const firstWeekday = new Date(year, month - 1, 1).getDay();
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < firstWeekday; i++) cells.push('');
+    for (let day = 1; day <= daysInMonth; day++) {
+        const value = `${year}-${orderDatePad(month)}-${orderDatePad(day)}`;
+        const isToday = year === today.year && month === today.month && day === today.day;
+        const isSelected = value === selected;
+        cells.push(`<button type="button" class="order-date-cell${isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}" data-order-date="${value}">${day}</button>`);
+    }
+    orderDatePickerEl.innerHTML = `
+        <div class="order-date-head">
+            <button type="button" data-order-nav="prev-year" title="上一年">«</button>
+            <button type="button" data-order-nav="prev-month" title="上个月">‹</button>
+            <span>${year} 年 ${orderDatePad(month)} 月</span>
+            <button type="button" data-order-nav="next-month" title="下个月">›</button>
+            <button type="button" data-order-nav="next-year" title="下一年">»</button>
+        </div>
+        <div class="order-date-week"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+        <div class="order-date-grid">${cells.join('')}</div>
+    `;
+    const rect = orderDatePickerAnchor.getBoundingClientRect();
+    const width = orderDatePickerEl.offsetWidth || 252;
+    const height = orderDatePickerEl.offsetHeight || 250;
+    let left = rect.left;
+    let top = rect.bottom + 4;
+    if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
+    if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 4);
+    orderDatePickerEl.style.left = `${Math.max(8, left)}px`;
+    orderDatePickerEl.style.top = `${top}px`;
+}
+
+function openOrderDatePicker(anchor) {
+    if (orderDatePickerAnchor === anchor && orderDatePickerEl) {
+        closeOrderDatePicker();
+        return;
+    }
+    closeOrderDatePicker();
+    orderDatePickerAnchor = anchor;
+    const value = orderValue('salesOrderGoodsWarrantyDate');
+    const today = orderDateToday();
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    orderDatePickerView = match
+        ? {year: Number(match[1]), month: Number(match[2])}
+        : {year: today.year, month: today.month};
+    orderDatePickerEl = document.createElement('div');
+    orderDatePickerEl.className = 'order-date-picker';
+    document.body.appendChild(orderDatePickerEl);
+    renderOrderDatePicker();
+}
+
+document.getElementById('salesOrderGoodsWarrantyDate')?.addEventListener('click', event => {
+    event.stopPropagation();
+    openOrderDatePicker(event.currentTarget);
+});
+document.addEventListener('click', event => {
+    if (!orderDatePickerEl) return;
+    const nav = event.target.closest('[data-order-nav]');
+    if (nav) {
+        event.stopPropagation();
+        const {year, month} = orderDatePickerView;
+        const action = nav.dataset.orderNav;
+        if (action === 'prev-year') orderDatePickerView.year = year - 1;
+        if (action === 'next-year') orderDatePickerView.year = year + 1;
+        if (action === 'prev-month') {
+            orderDatePickerView.year = month === 1 ? year - 1 : year;
+            orderDatePickerView.month = month === 1 ? 12 : month - 1;
+        }
+        if (action === 'next-month') {
+            orderDatePickerView.year = month === 12 ? year + 1 : year;
+            orderDatePickerView.month = month === 12 ? 1 : month + 1;
+        }
+        renderOrderDatePicker();
+        return;
+    }
+    const cell = event.target.closest('[data-order-date]');
+    if (cell) {
+        event.stopPropagation();
+        orderSetValue('salesOrderGoodsWarrantyDate', cell.dataset.orderDate);
+        orderEls.overlay?.dispatchEvent(new Event('input', {bubbles: true}));
+        closeOrderDatePicker();
+        return;
+    }
+    if (!event.target.closest('.order-date-picker')) closeOrderDatePicker();
+});
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeOrderDatePicker();
+});
+
 enhanceOrderSelects();
 if (typeof bindSearchableSelects === 'function') bindSearchableSelects(orderEls.overlay);
