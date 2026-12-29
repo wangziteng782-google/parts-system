@@ -1580,6 +1580,11 @@ function bindSalesEvents() {
         '#salesInquiryOverlay.show',
         '.sales-inquiry-overlay.address.show',
         '.inquiry-viewer.show',
+        // 一键下单的弹窗叠在详情页上层，ESC 交给 sales-order.js 逐层关闭
+        '#salesOrderClientOverlay.show',
+        '#salesOrderOverlay.show',
+        '#salesOrderAddressDialog.show',
+        '.order-date-picker',
     ].join(',');
     document.addEventListener('keydown', event => {
         if (salesEls.feedbackOverlay?.classList.contains('show')) return;

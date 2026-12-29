@@ -539,7 +539,7 @@
     <div class="sales-inquiry-overlay" id="salesOrderOverlay" aria-hidden="true">
         <section class="sales-inquiry-modal sales-order-modal" role="dialog" aria-modal="true" aria-labelledby="salesOrderTitle">
             <header class="sales-inquiry-header">
-                <h2 id="salesOrderTitle">订单详情：一键下单</h2>
+                <h2 id="salesOrderTitle">一键下单</h2>
                 <button type="button" class="sales-inquiry-close" id="salesOrderClose" aria-label="关闭">×</button>
             </header>
             <div class="sales-inquiry-body">
@@ -666,7 +666,7 @@
                                     <label class="inquiry-field"><span class="inquiry-field-label">差额税费</span><span class="order-plain-value" id="salesOrderGoodsDifferenceTax">0.00</span></label>
                                     <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>记录业绩</span><input type="text" id="salesOrderGoodsTotalAmountSign" placeholder="请输入记录业绩"></label>
                                     <label class="inquiry-field"><span class="inquiry-field-label">销售额</span><span class="order-plain-value" id="salesOrderGoodsSalesRevenue"></span></label>
-                                    <label class="inquiry-field"><span class="inquiry-field-label">销售提点</span><span class="order-suffix"><input type="text" id="salesOrderGoodsReminder" placeholder="0"><i>%</i></span></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">销售提点</span><span class="order-suffix"><input type="text" id="salesOrderGoodsReminder" value="1.5" placeholder="0"><i>%</i></span></label>
                                     <label class="inquiry-field"><span class="inquiry-field-label">销售提成</span><span class="order-plain-value" id="salesOrderGoodsCommission"></span></label>
                                     <label class="inquiry-field"><span class="inquiry-field-label">发票类型</span><select id="salesOrderGoodsInvoice"><option value="0">普票</option><option value="1">专票</option><option value="2">不要票</option></select></label>
                                     <label class="inquiry-field"><span class="inquiry-field-label">开票单位</span><select id="salesOrderGoodsInvoiceCompany">
@@ -735,10 +735,10 @@
     <script>window.__OA_TEST_TOKEN__ = "{{ oa_test_token }}";</script>
     <script src="/static/js/ui-toast.js?v=20261223-1"></script>
     <script src="/static/js/ui-pagination.js?v=20261224-3"></script>
-    <script src="/static/js/sales.js?v=20261224-9"></script>
+    <script src="/static/js/sales.js?v=20261229-1"></script>
     {% if view_mode|default('internal') == 'internal' %}
     <script src="/static/js/sales-inquiry.js?v=20261223-3"></script>
-    <script src="/static/js/sales-order.js?v=20261229-3"></script>
+    <script src="/static/js/sales-order.js?v=20261229-9"></script>
     {% else %}
     <script src="/static/js/portal-contact.js?v=20261130-1"></script>
     {% endif %}

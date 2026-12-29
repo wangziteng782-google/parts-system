@@ -398,7 +398,7 @@ function fillOrderGoods(item) {
     document.getElementById('salesOrderGoodsTitle').textContent = name || '当前商品';
     orderSetValue('salesOrderGoodsName', name);
     orderSetValue('salesOrderGoodsSpec', model);
-    orderSetValue('salesOrderGoodsTaxRate', detailValue(item?.tax_rate || hint?.tax_rate));
+    orderSetValue('salesOrderGoodsTaxRate', '');
     orderSetValue('salesOrderGoodsUnit', detailValue(item?.goods_unit));
     orderSetValue('salesOrderGoodsWarehouse', detailValue(hint?.shipping_origin || item?.shipping_origin));
     orderSetValue('salesOrderGoodsNames', configIdByName('names', item?.names || item?.product_classification));
@@ -450,7 +450,8 @@ function syncOrderSummary() {
     const freight = postFeeHasTax || +(postFee + postFeeTaxFee).toFixed(2);
     const total = +(goodsAmount + freight).toFixed(2);
     const sign = num('salesOrderGoodsTotalAmountSign') || total;
-    const commission = +(goodsAmount * num('salesOrderGoodsReminder') / 100).toFixed(2);
+    // 先按「分」四舍五入，避免 0.015.toFixed(2) 浮点误差成 0.01（OA 为 0.02）
+    const commission = Math.round(goodsAmount * num('salesOrderGoodsReminder')) / 100;
 
     orderSetValue('salesOrderGoodsTaxFee', taxFee ? taxFee.toFixed(2) : '');
     orderSetValue('salesOrderGoodsPostFeeTaxFee', postFeeTaxFee ? postFeeTaxFee.toFixed(2) : '');
@@ -496,6 +497,8 @@ async function openOrder() {
     orderSetValue('salesOrderOldOrderSn', '');
     orderSetValue('salesOrderDate', orderToday());
     orderSetValue('salesOrderGoodsWarrantyDate', '');
+    orderSetValue('salesOrderCreator', document.body.dataset.userName || '');
+    orderSetValue('salesOrderGoodsReminder', '1.5');
     orderSetValue('salesOrderRemark', '');
     orderSetValue('salesOrderContent', '');
     orderSetValue('salesOrderPayImageUrl', '');
@@ -538,6 +541,7 @@ function closeOrder(force = false) {
 function ensureOrderAddressDialog() {
     if (orderState.addressDialog) return orderState.addressDialog;
     const overlay = document.createElement('div');
+    overlay.id = 'salesOrderAddressDialog';
     overlay.className = 'sales-inquiry-overlay picker';
     overlay.setAttribute('aria-hidden', 'true');
     overlay.innerHTML = `
@@ -1203,9 +1207,26 @@ document.addEventListener('click', event => {
     }
     if (!event.target.closest('.order-date-picker')) closeOrderDatePicker();
 });
+// ESC 一次只关最上面那层：更高层的图片放大/询价弹窗先由各自监听关闭，这里不抢着关表单
+// 本层顺序：日期弹窗 > 地址弹窗 > 客户列表 > 一键下单表单
+const ORDER_HIGHER_OVERLAY_SELECTOR = [
+    '.inquiry-viewer.show',
+    '.sales-image-overlay.show',
+    '.sales-feedback-overlay.show',
+    '#salesInquiryClientOverlay.show',
+    '#salesInquiryOverlay.show',
+    '.sales-inquiry-overlay.address.show',
+].join(',');
+// 捕获阶段先判断：图片放大等上层弹窗此时还没被各自的冒泡监听关闭；
+// 只有确实由本层处理时才拦截冒泡，避免 sales.js 顺带关掉下层的商品详情。
 document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') closeOrderDatePicker();
-});
+    if (event.key !== 'Escape') return;
+    if (document.querySelector(ORDER_HIGHER_OVERLAY_SELECTOR)) return;
+    if (orderDatePickerEl) { closeOrderDatePicker(); event.stopPropagation(); return; }
+    if (orderState.addressDialog?.classList.contains('show')) { closeOrderAddressDialog(); event.stopPropagation(); return; }
+    if (orderEls.picker?.classList.contains('show')) { closeOrderPicker(); event.stopPropagation(); return; }
+    if (orderEls.overlay?.classList.contains('show')) { closeOrder(); event.stopPropagation(); return; }
+}, true);
 
 enhanceOrderSelects();
 if (typeof bindSearchableSelects === 'function') bindSearchableSelects(orderEls.overlay);
