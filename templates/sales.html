@@ -597,10 +597,8 @@
                             <div class="order-section-title">差额返还</div>
                             <div class="order-grid order-refund-grid">
                                 <div class="order-refund-left">
-                                    <label class="inquiry-field"><span class="inquiry-field-label">返款金额</span><input type="text" id="salesOrderRefundAmount"></label>
-                                    <label class="inquiry-field"><span class="inquiry-field-label">返款状态</span><select id="salesOrderRefundStatus">
-                                        <option value="">不填写</option><option value="0">待返款</option><option value="2">已驳回</option><option value="3">已返款</option><option value="4">已取消</option>
-                                    </select></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">返款金额</span><span class="order-plain-value" id="salesOrderRefundAmount">0.00</span></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label">返款状态</span><span class="order-plain-value" id="salesOrderRefundStatus"></span></label>
                                 </div>
                                 <div class="inquiry-field is-top order-upload-field order-refund-qrcode"><span class="inquiry-field-label">收款码</span>
                                     <div class="order-upload-images" id="salesOrderRefundImages" data-order-image-field="refund"><label class="inquiry-upload-plus" data-drop-zone data-image-field="refund" title="点击上传，也可以拖拽文件进来"><span>＋</span><input type="file" data-image-input data-image-field="refund" hidden></label></div>
@@ -668,8 +666,8 @@
                                     <label class="inquiry-field"><span class="inquiry-field-label">销售额</span><span class="order-plain-value" id="salesOrderGoodsSalesRevenue"></span></label>
                                     <label class="inquiry-field"><span class="inquiry-field-label">销售提点</span><span class="order-suffix"><input type="text" id="salesOrderGoodsReminder" value="1.5" placeholder="0"><i>%</i></span></label>
                                     <label class="inquiry-field"><span class="inquiry-field-label">销售提成</span><span class="order-plain-value" id="salesOrderGoodsCommission"></span></label>
-                                    <label class="inquiry-field"><span class="inquiry-field-label">发票类型</span><select id="salesOrderGoodsInvoice"><option value="0">普票</option><option value="1">专票</option><option value="2">不要票</option></select></label>
-                                    <label class="inquiry-field"><span class="inquiry-field-label">开票单位</span><select id="salesOrderGoodsInvoiceCompany">
+                                    <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>发票类型</span><select id="salesOrderGoodsInvoice"><option value="0">普票</option><option value="1">专票</option><option value="2">不要票</option></select></label>
+                                    <label class="inquiry-field"><span class="inquiry-field-label"><i>*</i>开票单位</span><select id="salesOrderGoodsInvoiceCompany">
                                         <option value="">请选择</option><option value="1">昭道</option><option value="2">吾爱</option><option value="3">丰泰</option>
                                         <option value="4">沧州梯润</option><option value="5">溧阳个体户</option><option value="6">易梯供应链</option><option value="7">圆保</option><option value="8">佑梯</option>
                                     </select></label>
@@ -690,7 +688,7 @@
                                     <label class="inquiry-field"><span class="inquiry-field-label">合格证</span><span class="order-plain-value" id="salesOrderGoodsCertificate"></span></label>
                                     <label class="inquiry-field span-3"><span class="inquiry-field-label">实收备注</span><input type="text" id="salesOrderGoodsTotalAmountSignRemark" placeholder="请输入实收备注"></label>
                                     <label class="inquiry-field is-top span-3"><span class="inquiry-field-label">商品备注</span><textarea id="salesOrderGoodsPostFeeDescribe" rows="2" placeholder="快递公司、邮寄方式等"></textarea></label>
-                                    <label class="inquiry-field is-top span-3"><span class="inquiry-field-label">询价描述</span><textarea id="salesOrderGoodsDescribe" rows="2" placeholder="请输入询价描述"></textarea></label>
+                                    <label class="inquiry-field is-top span-3"><span class="inquiry-field-label"><i>*</i>询价描述</span><textarea id="salesOrderGoodsDescribe" rows="2" placeholder="请输入询价描述"></textarea></label>
                                     <label class="inquiry-field is-top span-3"><span class="inquiry-field-label">询运费 <i class="inquiry-field-tip" title="填写询运费描述将发起询运费任务">?</i></span><textarea id="salesOrderGoodsAddress" rows="2" placeholder="填写询运费描述将发起询运费任务"></textarea></label>
                                 </div>
                                 <div class="order-delivery-section">
@@ -738,7 +736,7 @@
     <script src="/static/js/sales.js?v=20261229-1"></script>
     {% if view_mode|default('internal') == 'internal' %}
     <script src="/static/js/sales-inquiry.js?v=20261223-3"></script>
-    <script src="/static/js/sales-order.js?v=20261229-9"></script>
+    <script src="/static/js/sales-order.js?v=20261229-13"></script>
     {% else %}
     <script src="/static/js/portal-contact.js?v=20261130-1"></script>
     {% endif %}

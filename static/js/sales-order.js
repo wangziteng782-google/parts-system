@@ -452,10 +452,15 @@ function syncOrderSummary() {
     const sign = num('salesOrderGoodsTotalAmountSign') || total;
     // 先按「分」四舍五入，避免 0.015.toFixed(2) 浮点误差成 0.01（OA 为 0.02）
     const commission = Math.round(goodsAmount * num('salesOrderGoodsReminder')) / 100;
-
+    // OA 联动：商品区「差额退还」=差额总额、「差额税费」=差额税费（只读展示）
+    const diffAmount = num('salesOrderDifferenceAmount');
+    const diffTaxFee = num('salesOrderDifferenceTaxFee');
     orderSetValue('salesOrderGoodsTaxFee', taxFee ? taxFee.toFixed(2) : '');
     orderSetValue('salesOrderGoodsPostFeeTaxFee', postFeeTaxFee ? postFeeTaxFee.toFixed(2) : '');
     orderSetValue('salesOrderGoodsTotalAmount', total ? total.toFixed(2) : '');
+    orderSetValue('salesOrderGoodsBalanceRefund', diffAmount.toFixed(2));
+    orderSetValue('salesOrderGoodsDifferenceTax', diffTaxFee.toFixed(2));
+    orderSetValue('salesOrderRefundAmount', diffAmount.toFixed(2));
     orderSetValue('salesOrderGoodsSalesRevenue', goodsAmount ? goodsAmount.toFixed(2) : '');
     orderSetValue('salesOrderGoodsCommission', commission ? commission.toFixed(2) : '');
     orderSetValue('salesOrderTotalAmount', total ? total.toFixed(2) : '');
@@ -805,6 +810,9 @@ function validateOrderForm() {
     if (!orderValue('salesOrderGoodsPrice') && !orderValue('salesOrderGoodsPriceTax')) {
         return '售价和含税售价至少填写一个';
     }
+    if (!orderValue('salesOrderGoodsInvoice')) return '请选择发票类型';
+    if (!orderValue('salesOrderGoodsInvoiceCompany')) return '请选择开票单位';
+    if (!orderValue('salesOrderGoodsDescribe')) return '请填写询价描述';
     return '';
 }
 
@@ -1093,6 +1101,18 @@ const ORDER_EXCLUSIVE_PAIRS = [
             orderSetValue(a, '');
             showSalesToast(message, 'warning');
         }
+    }
+    // OA 联动（按实测口径）：收款金额/记录业绩 = 应收总额 + 差额总额 + 差额税费；
+    // 返款金额 = 差额总额（不含差额税费）；「已收金额/待收金额」保持为空。
+    // 只在差额字段变化时带出，用户手改收款金额/返款金额/记录业绩不会被顶掉。
+    if (edited === 'salesOrderDifferenceAmount' || edited === 'salesOrderDifferenceTaxFee') {
+        syncOrderSummary();
+        const num = id => Number(String(orderValue(id) ?? '').replace(/[^\d.-]/g, '')) || 0;
+        const diffAmount = num('salesOrderDifferenceAmount');
+        const diffTaxFee = num('salesOrderDifferenceTaxFee');
+        const received = +(num('salesOrderTotalAmount') + diffAmount + diffTaxFee).toFixed(2);
+        orderSetValue('salesOrderPayAmount', received.toFixed(2));
+        orderSetValue('salesOrderGoodsTotalAmountSign', received.toFixed(2));
     }
     syncOrderSummary();
     if (event.type === 'change') syncOrderNativeSelects();
