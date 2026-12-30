@@ -11,6 +11,7 @@ const OA_ORDER_CHANGE_SAVE = '/admin/QueryOrderGoods/edit_order_change';
 const OA_ORDER_ADDRESS = '/admin/Client/client_address';
 const ORDER_CLIENT_PAGE_SIZE = 20;
 const ORDER_ADDRESS_PAGE_SIZE = 50;
+const ORDER_DRAFT_KEY = 'parts_order_draft';
 
 const ORDER_FACTORIES = [
     '互联创对讲', '5G精英对讲', '优旭对讲', '二代对讲', '佑达梯控', '奥盟梯控', '司创梯控', '夏为梯控',
@@ -26,8 +27,8 @@ const ORDER_SOURCES = [
 
 const ORDER_IMAGE_AREAS = {
     goods: {boxId: 'salesOrderGoodsImages', multiple: true},
-    pay: {boxId: 'salesOrderPayImages', multiple: false},
-    refund: {boxId: 'salesOrderRefundImages', multiple: false},
+    pay: {boxId: 'salesOrderPayImages', multiple: true},
+    refund: {boxId: 'salesOrderRefundImages', multiple: true},
 };
 
 const orderState = {
@@ -529,11 +530,13 @@ async function openOrder() {
     orderSetValue('salesOrderGoodsNum', '1');
     orderSetValue('salesOrderGoodsAddress', '');
     syncOrderSummary();
-    openOrderPicker();
+    if (hasOrderDraft()) restoreOrderDraft(true);
+    else openOrderPicker();
 }
 
-function closeOrder(force = false) {
+function closeOrder(force = false, keepDraft = false) {
     if (orderState.submitting && !force) return;
+    if (!keepDraft) clearOrderDraft();
     closeOrderDatePicker();
     orderEls.overlay.classList.remove('show');
     orderEls.overlay.setAttribute('aria-hidden', 'true');
@@ -816,6 +819,92 @@ function validateOrderForm() {
     return '';
 }
 
+// 暂存仅在浏览器本地保存表单快照，不调用任何 OA 接口；图片只保存已上传的 URL
+function collectOrderDraft() {
+    const fields = {};
+    orderEls.overlay?.querySelectorAll('input[id^="salesOrder"], select[id^="salesOrder"], textarea[id^="salesOrder"], .order-plain-value[id^="salesOrder"]').forEach(el => {
+        if (el.type === 'file') return;
+        if ('value' in el) fields[el.id] = el.value;
+        else fields[el.id] = el.textContent;
+    });
+    const images = {};
+    ['goods', 'pay', 'refund'].forEach(field => {
+        const good = orderImageState(field);
+        const urls = [...(good.remoteImages || [])];
+        (good.files || []).forEach(item => { if (item.remoteUrl) urls.push(item.remoteUrl); });
+        images[field] = urls;
+    });
+    return {
+        savedAt: Date.now(),
+        client: orderState.client,
+        fields,
+        images,
+        batches: orderState.batches,
+        newClient: document.querySelector('input[name="orderNewClient"]:checked')?.value || '',
+        holiday: document.querySelector('input[name="orderHoliday"]:checked')?.value || '0',
+    };
+}
+
+function hasOrderDraft() {
+    try { return !!localStorage.getItem(ORDER_DRAFT_KEY); } catch (_) { return false; }
+}
+
+function clearOrderDraft() {
+    try { localStorage.removeItem(ORDER_DRAFT_KEY); } catch (_) {}
+}
+
+function saveOrderDraft() {
+    try {
+        localStorage.setItem(ORDER_DRAFT_KEY, JSON.stringify(collectOrderDraft()));
+        return true;
+    } catch (_) {
+        showSalesToast('保存失败，浏览器本地存储不可用', 'error');
+        return false;
+    }
+}
+
+function restoreOrderDraft(silent = false) {
+    let draft;
+    try { draft = JSON.parse(localStorage.getItem(ORDER_DRAFT_KEY) || 'null'); } catch (_) { draft = null; }
+    if (!draft || typeof draft !== 'object') {
+        if (!silent) showSalesToast('没有可恢复的保存内容', 'warning');
+        return false;
+    }
+    orderState.client = draft.client || null;
+    if (orderState.client) {
+        orderEls.clientSelected.hidden = false;
+        orderEls.clientSelected.innerHTML = `
+            <strong>${escapeSalesHtml(orderState.client.name || '未命名客户')}</strong>
+            <span>${escapeSalesHtml(orderState.client.phone || '')}</span>
+            <em>${escapeSalesHtml(orderState.client.company_name || '')}</em>
+            <button type="button" class="inquiry-client-change" id="salesOrderClientChange">更换客户</button>`;
+        document.getElementById('salesOrderClientChange')?.addEventListener('click', openOrderPicker);
+    } else {
+        orderEls.clientSelected.hidden = true;
+        orderEls.clientSelected.innerHTML = '';
+    }
+    orderState.batches = Array.isArray(draft.batches) ? draft.batches : [];
+    renderOrderBatches();
+    Object.entries(draft.fields || {}).forEach(([id, value]) => orderSetValue(id, value));
+    ['goods', 'pay', 'refund'].forEach(field => {
+        orderState.images[field] = {
+            files: [],
+            remoteImages: Array.isArray(draft.images?.[field]) ? draft.images[field].slice() : [],
+        };
+        renderOrderImageArea(field);
+    });
+    document.querySelectorAll('input[name="orderNewClient"]').forEach(radio => {
+        radio.checked = draft.newClient ? radio.value === draft.newClient : false;
+    });
+    const holiday = document.querySelector(`input[name="orderHoliday"][value="${draft.holiday || '0'}"]`);
+    if (holiday) holiday.checked = true;
+    syncOrderSummary();
+    closeOrderPicker();
+    openOrderForm();
+    if (!silent) showSalesToast('已恢复保存的内容', 'success');
+    return true;
+}
+
 async function submitOrder() {
     if (orderState.submitting) return;
     orderEls.error.textContent = '';
@@ -909,6 +998,9 @@ orderEls.clientBody?.addEventListener('click', event => {
 document.getElementById('salesOrderAddressPick')?.addEventListener('click', openOrderAddressDialog);
 document.getElementById('salesOrderAddressFill')?.addEventListener('click', syncOrderAddress);
 orderEls.submit?.addEventListener('click', submitOrder);
+document.getElementById('salesOrderSaveDraft')?.addEventListener('click', () => {
+    if (saveOrderDraft()) closeOrder(false, true);
+});
 document.getElementById('salesOrderBatchAdd')?.addEventListener('click', () => {
     orderState.batches.push({send_address: orderValue('salesOrderAddress'), send_goods_num: '1.00'});
     renderOrderBatches();

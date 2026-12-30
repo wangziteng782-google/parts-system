@@ -570,6 +570,10 @@ async def authentication_middleware(request: Request, call_next):
     if _is_portal_host(request) and not _is_portal_path(path):
         if path.startswith("/static/") or path in PORTAL_PUBLIC_ASSETS:
             return await call_next(request)
+        # 门户域名根路径直接送进门户入口（未登录会再跳登录页），
+        # 不走内部首页的 /goods 跳转，也不该回 403。
+        if path == "/":
+            return RedirectResponse(url=PORTAL_HOME, status_code=303)
         logger.warning("[门户域名拦截] host=%s | path=%s", _request_host(request), path)
         return JSONResponse(
             status_code=403,
@@ -577,6 +581,14 @@ async def authentication_middleware(request: Request, call_next):
         )
 
     if _is_portal_path(path):
+        # 反向限制：配置了门户域名后，/portal 与 /api/portal 只允许门户域名访问，
+        # 内部域名（如 cpwh.yitikeji.com）进来直接拒绝，避免两套入口混用。
+        if PORTAL_HOSTS and not _is_portal_host(request):
+            logger.warning("[门户路径拒绝] host=%s | path=%s", _request_host(request), path)
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "当前域名不提供门户服务"},
+            )
         return await _portal_authentication(request, call_next)
 
     if not _is_protected_path(path):

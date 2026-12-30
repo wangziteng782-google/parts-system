@@ -59,6 +59,19 @@ async def sales_page(request: Request):
     )
 
 
+@app.get("/purchase-payment", response_class=HTMLResponse)
+async def purchase_payment_page(request: Request):
+    """采购付款页面。"""
+    return templates.TemplateResponse(
+        request=request,
+        name="purchase-payment.html",
+        context={
+            # 仅测试环境用：没有从 OA 跳转进来时，用它顶着 OA 接口的 Admin-Token
+            "oa_test_token": (os.getenv("OA_TEST_TOKEN") or "").strip(),
+        },
+    )
+
+
 @app.get("/bulk", response_class=HTMLResponse)
 async def bulk_page(request: Request):
     """批量询价页面。"""

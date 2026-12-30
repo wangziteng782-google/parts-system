@@ -718,6 +718,7 @@
                 <div>
                     <button type="button" class="inquiry-cancel" id="salesOrderCloseFooter">关闭</button>
                     <button type="button" class="inquiry-cancel" id="salesOrderCancel">取消订单</button>
+                    <button type="button" class="inquiry-cancel" id="salesOrderSaveDraft">仅保存不提交</button>
                     <button type="button" class="inquiry-submit" id="salesOrderSubmit"><span>创建订单</span></button>
                 </div>
             </footer>
@@ -736,7 +737,7 @@
     <script src="/static/js/sales.js?v=20261229-1"></script>
     {% if view_mode|default('internal') == 'internal' %}
     <script src="/static/js/sales-inquiry.js?v=20261223-3"></script>
-    <script src="/static/js/sales-order.js?v=20261229-13"></script>
+    <script src="/static/js/sales-order.js?v=20261229-16"></script>
     {% else %}
     <script src="/static/js/portal-contact.js?v=20261130-1"></script>
     {% endif %}
