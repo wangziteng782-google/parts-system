@@ -332,8 +332,13 @@ PORTAL_PUBLIC_PATHS = {PORTAL_LOGIN_PAGE, PORTAL_LOGIN_API, PORTAL_LOGOUT_API}
 PORTAL_PUBLIC_ASSETS = {"/favicon.ico"}
 # 门户专用域名，逗号分隔，如 sales.yitikeji.com。
 # 留空则不启用域名拦截，只按 /portal 路径区分（本地开发用）。
+def _normalize_host(host: str) -> str:
+    """归一化域名：去端口、去开头的 www.，方便带不带 www 都能命中门户白名单。"""
+    return host.split(",")[0].strip().lower().split(":")[0].removeprefix("www.")
+
+
 PORTAL_HOSTS = {
-    item.strip().lower()
+    _normalize_host(item)
     for item in os.getenv("PARTS_PORTAL_HOSTS", "").split(",")
     if item.strip()
 }
@@ -346,7 +351,7 @@ def _request_host(request: Request) -> str:
         or request.headers.get("host")
         or ""
     )
-    return host.split(",")[0].strip().lower().split(":")[0]
+    return _normalize_host(host)
 
 
 def _is_portal_host(request: Request) -> bool:
